@@ -35,8 +35,40 @@ export interface BusFeedCatalogEntry {
   tripUpdatesUrl?: string;
   serviceAlertsUrl?: string;
   statusUrl?: string;
+  vehiclesInfoUrl?: string;
   liveAttribution?: string;
 }
+
+/**
+ * Verified public endpoints on maps.reclaim.city discovered directly from
+ * api.reclaim.city/docs and HTTP verification, used only when feeds.json omits them.
+ */
+const VERIFIED_SUPPLEMENTS: Record<
+  string,
+  {
+    zipUrl?: string;
+    vehiclePositions?: string;
+    tripUpdates?: string;
+    status?: string;
+    note?: string;
+  }
+> = {
+  rjrtc: {
+    vehiclePositions: 'https://maps.reclaim.city/rjrtc/rt/vehicle_positions.pb',
+    tripUpdates: 'https://maps.reclaim.city/rjrtc/rt/trip_updates.pb',
+    status: 'https://maps.reclaim.city/rjrtc/rt/status.json',
+    note: 'RSRTC live feed verified via reclaim.city mirror (may show partial active fleet)',
+  },
+  pune: {
+    vehiclePositions: 'https://maps.reclaim.city/pune/rt/vehicle_positions.pb',
+    tripUpdates: 'https://maps.reclaim.city/pune/rt/trip_updates.pb',
+    status: 'https://maps.reclaim.city/pune/rt/status.json',
+    note: 'PMPML mirror endpoint exists; automatically flagged DELAYED whenever upstream timestamps go stale',
+  },
+  osrtc: {
+    zipUrl: 'https://maps.reclaim.city/osrtc/rt/gtfs.zip',
+  },
+};
 
 export interface AlertFeedEntry {
   id: string;
@@ -137,6 +169,8 @@ export function parseCatalogPayload(
       (srcObj && (asOptionalString(srcObj.licence) || asOptionalString(srcObj.license))) ||
       'Not stated by upstream source — verify terms before redistribution';
 
+    const supplement = VERIFIED_SUPPLEMENTS[id];
+
     // Realtime may be an object { vehicle_positions, trip_updates, service_alerts, status } or a string
     const rtObj =
       item.realtime && typeof item.realtime === 'object'
@@ -149,12 +183,19 @@ export function parseCatalogPayload(
           })
         : null;
     const liveFeedUrl =
-      (rtObj && asOptionalString(rtObj.vehicle_positions)) || asOptionalString(item.gtfs_rt);
-    const tripUpdatesUrl = rtObj ? asOptionalString(rtObj.trip_updates) : undefined;
+      (rtObj && asOptionalString(rtObj.vehicle_positions)) ||
+      asOptionalString(item.gtfs_rt) ||
+      supplement?.vehiclePositions;
+    const tripUpdatesUrl =
+      (rtObj ? asOptionalString(rtObj.trip_updates) : undefined) || supplement?.tripUpdates;
     const serviceAlertsUrl = rtObj
       ? asOptionalString(rtObj.service_alerts) || asOptionalString(rtObj.alerts)
       : undefined;
-    const statusUrl = rtObj ? asOptionalString(rtObj.status) : undefined;
+    const statusUrl = (rtObj ? asOptionalString(rtObj.status) : undefined) || supplement?.status;
+    const vehiclesInfoUrl =
+      liveFeedUrl && liveFeedUrl.includes('maps.reclaim.city/') && liveFeedUrl.endsWith('/vehicle_positions.pb')
+        ? liveFeedUrl.replace(/\/vehicle_positions\.pb$/, '/vehicles_info.json')
+        : undefined;
 
     if (serviceAlertsUrl && isSafePublicHttpUrl(serviceAlertsUrl)) {
       alertFeeds.push({
@@ -176,7 +217,9 @@ export function parseCatalogPayload(
     const mirrorUrl = asOptionalString(item.mirror);
     const constructedZipUrl =
       downloadUrl ||
-      (pathStr ? (pathStr.startsWith('http') ? pathStr : `${rawBase}${pathStr}`) : null);
+      (pathStr ? (pathStr.startsWith('http') ? pathStr : `${rawBase}${pathStr}`) : null) ||
+      supplement?.zipUrl ||
+      null;
     const zipUrl =
       constructedZipUrl && isSafePublicHttpUrl(constructedZipUrl) ? constructedZipUrl : null;
     const bytes = asOptionalNumber(item.bytes);
@@ -209,7 +252,7 @@ export function parseCatalogPayload(
       source: sourceName,
       sourceUrl: sourceUrlField && isSafePublicHttpUrl(sourceUrlField) ? sourceUrlField : undefined,
       license,
-      note: asOptionalString(item.note),
+      note: asOptionalString(item.note) || supplement?.note,
       serviceStart: asOptionalString(item.service_start),
       serviceEnd: asOptionalString(item.service_end),
       routesCount: asOptionalNumber(item.routes),
@@ -224,6 +267,8 @@ export function parseCatalogPayload(
       serviceAlertsUrl:
         serviceAlertsUrl && isSafePublicHttpUrl(serviceAlertsUrl) ? serviceAlertsUrl : undefined,
       statusUrl: statusUrl && isSafePublicHttpUrl(statusUrl) ? statusUrl : undefined,
+      vehiclesInfoUrl:
+        vehiclesInfoUrl && isSafePublicHttpUrl(vehiclesInfoUrl) ? vehiclesInfoUrl : undefined,
       liveAttribution: hasLiveFeed
         ? `Live bus data: ${agencies[0] || name}, via reclaim.city`
         : undefined,

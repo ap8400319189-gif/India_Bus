@@ -14,13 +14,21 @@ import {
   setCityCacheForTest,
 } from '../gtfsStore.js';
 import {
+  classifyFeedHealth,
   clearRealtimeCacheForTest,
   decodeServiceAlertsBuffer,
   decodeTripUpdatesBuffer,
   decodeVehiclePositionsBuffer,
   toUnixSec,
 } from '../realtime.js';
-import { isSafePublicHttpUrl, isValidBbox, isValidCoord, isValidFeedId, redactSecrets } from '../config.js';
+import {
+  isSafePublicHttpUrl,
+  isValidBbox,
+  isValidCoord,
+  isValidFeedId,
+  redactSecrets,
+  timingSafeEqualStrings,
+} from '../config.js';
 import { createApp } from '../index.js';
 
 function buildSampleGtfsZip(): Buffer {
@@ -160,6 +168,17 @@ describe('Catalog normalization', () => {
             },
           },
           {
+            id: 'custom-rt-only',
+            name: 'Custom RT Only',
+            state: 'Test',
+            modes: ['bus'],
+            bytes: null,
+            source: { name: 'Agency RT', licence: null },
+            realtime: {
+              vehicle_positions: 'https://maps.reclaim.city/custom/rt/vehicle_positions.pb',
+            },
+          },
+          {
             id: 'delhi-india-metro',
             name: 'Delhi Metro',
             state: 'Delhi',
@@ -174,7 +193,7 @@ describe('Catalog normalization', () => {
       'https://example.com/'
     );
 
-    assert.equal(parsed.coveredBusFeeds.length, 2);
+    assert.equal(parsed.coveredBusFeeds.length, 3);
     const delhi = parsed.coveredBusFeeds.find((f) => f.id === 'delhi')!;
     assert.equal(delhi.source, 'Delhi Open Transit');
     assert.equal(delhi.license, 'ODbL');
@@ -182,8 +201,13 @@ describe('Catalog normalization', () => {
     assert.equal(delhi.tripUpdatesUrl, 'https://maps.reclaim.city/delhi/rt/trip_updates.pb');
 
     const osrtc = parsed.coveredBusFeeds.find((f) => f.id === 'osrtc')!;
-    assert.equal(osrtc.hasStaticFeed, false);
+    assert.equal(osrtc.hasStaticFeed, true);
+    assert.equal(osrtc.zipUrl, 'https://maps.reclaim.city/osrtc/rt/gtfs.zip');
     assert.equal(osrtc.hasLiveFeed, true);
+
+    const rtOnly = parsed.coveredBusFeeds.find((f) => f.id === 'custom-rt-only')!;
+    assert.equal(rtOnly.hasStaticFeed, false);
+    assert.equal(rtOnly.hasLiveFeed, true);
 
     assert.equal(parsed.alertFeeds.length, 1);
     assert.equal(parsed.alertFeeds[0].id, 'delhi-india-metro');
@@ -380,11 +404,73 @@ describe('HTTP API endpoints & security', () => {
     assert.ok(json.syncedFeedsCount >= 1);
   });
 
-  test('POST /api/cities/:feedId/sync requires admin key when ALLOW_DEV_SYNC is not set', async () => {
+  test('POST /api/cities/:feedId/sync enforces structured auth codes for ADMIN_API_KEY and ALLOW_DEV_SYNC', async () => {
     delete process.env.ADMIN_API_KEY;
     delete process.env.ALLOW_DEV_SYNC;
-    const res = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
-    assert.equal(res.status, 401);
+    const disabledRes = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
+    assert.equal(disabledRes.status, 401);
+    assert.equal(((await disabledRes.json()) as { code?: string }).code, 'SYNC_DISABLED');
+
+    process.env.ADMIN_API_KEY = 'unit-test-secret-key';
+    const missingKeyRes = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
+    assert.equal(missingKeyRes.status, 401);
+    assert.equal(((await missingKeyRes.json()) as { code?: string }).code, 'ADMIN_KEY_REQUIRED');
+
+    const wrongKeyRes = await fetch(`${base}/api/cities/delhi/sync`, {
+      method: 'POST',
+      headers: { 'x-admin-key': 'wrong-key' },
+    });
+    assert.equal(wrongKeyRes.status, 401);
+    assert.equal(((await wrongKeyRes.json()) as { code?: string }).code, 'INVALID_ADMIN_KEY');
+
+    // timingSafeEqualStrings helper check
+    assert.equal(timingSafeEqualStrings('abc123', 'abc123'), true);
+    assert.equal(timingSafeEqualStrings('abc123', 'abc124'), false);
+    assert.equal(timingSafeEqualStrings('short', 'much-longer-string'), false);
+    delete process.env.ADMIN_API_KEY;
+  });
+
+  test('supplemental catalog feeds and classifyFeedHealth detect frozen upstream feeds as DELAYED', () => {
+    const now = 1_800_000_000;
+    const staleStatus = classifyFeedHealth(
+      { ok: true, vehicles: 1380, feed_time: now - 8 * 86400, newest_fix_age_s: 22 },
+      now,
+      180
+    );
+    assert.equal(staleStatus.status, 'DELAYED');
+    assert.ok((staleStatus.effectiveFixAgeSec || 0) >= 8 * 86400);
+
+    const liveStatus = classifyFeedHealth(
+      { ok: true, vehicles: 65, feed_time: now - 10, newest_fix: now - 45 },
+      now,
+      180
+    );
+    assert.equal(liveStatus.status, 'LIVE');
+    assert.equal(liveStatus.effectiveFixAgeSec, 45);
+
+    const emptyStatus = classifyFeedHealth({ ok: true, vehicles: 0, feed_time: now }, now, 180);
+    assert.equal(emptyStatus.status, 'UNAVAILABLE');
+
+    const parsed = parseCatalogPayload(
+      {
+        feeds: [
+          { id: 'rjrtc', name: 'RSRTC', state: 'Rajasthan', modes: ['bus'], path: 'rajasthan/rsrtc/bus.zip' },
+          { id: 'osrtc', name: 'OSRTC', state: 'Odisha', modes: ['bus'], bytes: null, realtime: { vehicle_positions: 'https://maps.reclaim.city/osrtc/rt/vehicle_positions.pb' } },
+          { id: 'pune', name: 'Pune (PMPML)', state: 'Maharashtra', modes: ['bus'], path: 'maharashtra/pune/bus.zip' },
+        ],
+      },
+      'https://example.com/feeds.json',
+      'https://example.com/'
+    );
+    const rjrtc = parsed.coveredBusFeeds.find((f) => f.id === 'rjrtc')!;
+    assert.equal(rjrtc.hasLiveFeed, true);
+    assert.equal(rjrtc.vehiclesInfoUrl, 'https://maps.reclaim.city/rjrtc/rt/vehicles_info.json');
+    const osrtc = parsed.coveredBusFeeds.find((f) => f.id === 'osrtc')!;
+    assert.equal(osrtc.hasStaticFeed, true);
+    assert.equal(osrtc.zipUrl, 'https://maps.reclaim.city/osrtc/rt/gtfs.zip');
+    const pune = parsed.coveredBusFeeds.find((f) => f.id === 'pune')!;
+    assert.equal(pune.hasLiveFeed, true);
+    assert.ok(pune.note?.includes('DELAYED'));
   });
 
   test('route/stop/nearby/viewport endpoints validate input and return real data', async () => {

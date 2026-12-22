@@ -1,6 +1,13 @@
 import path from 'node:path';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const USER_AGENT = 'IndiaBus/1.0 (https://github.com/ap8400319189-gif/India_Bus)';
+
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
 
 export function getPort(): number {
   const port = Number(process.env.PORT || 4000);

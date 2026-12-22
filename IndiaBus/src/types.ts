@@ -74,6 +74,11 @@ export interface LiveVehicleObservation {
   delaySec?: number;
   congestionLevel?: string;
   occupancyStatus?: string;
+  ac?: boolean;
+  electric?: boolean;
+  lowFloor?: boolean;
+  serviceClass?: string;
+  depot?: string;
   sourceTimestamp: number;
   feedTimestamp: number;
   freshnessSec: number;

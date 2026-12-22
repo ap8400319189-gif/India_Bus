@@ -136,6 +136,28 @@ export async function syncRealtimeToSupabase(
 
   const feedTsIso = new Date(feedTimestampSec * 1000).toISOString();
 
+  // Guarantee FK target exists even if static sync has not run yet
+  await upsertRows(
+    'feed_metadata',
+    [
+      {
+        id: feedId,
+        name: feedId,
+        state: 'India',
+        has_live_feed: true,
+        last_rt_feed_at: feedTsIso,
+        last_rt_vehicle_count: vehicles.length,
+        last_status: vehicles.some((v) => !v.isStale)
+          ? 'live'
+          : vehicles.length > 0
+          ? 'delayed'
+          : 'unavailable',
+        updated_at: new Date().toISOString(),
+      },
+    ],
+    'id'
+  );
+
   if (vehicles.length > 0) {
     await upsertRows(
       'buses',

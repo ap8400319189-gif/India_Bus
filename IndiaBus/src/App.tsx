@@ -95,6 +95,8 @@ export default function App() {
   const [backendError, setBackendError] = useState<string | null>(null);
   const [liveStatuses, setLiveStatuses] = useState<LiveFeedHealthSummary[]>([]);
   const [homeLiveVehicles, setHomeLiveVehicles] = useState<LiveVehicleObservation[]>([]);
+  // Strictly in-memory session key — never saved to localStorage or embedded in builds
+  const [sessionAdminKey, setSessionAdminKey] = useState<string>('');
 
   const defaultLiveFeed =
     import.meta.env.VITE_DEFAULT_FEED_ID || import.meta.env.VITE_DELHI_FEED_ID || 'delhi';
@@ -356,6 +358,7 @@ export default function App() {
             catalog={catalog}
             backendError={backendError}
             initialFocus={liveMapFocus}
+            sessionAdminKey={sessionAdminKey}
             onOpenAdmin={() => setActiveTab('admin')}
             onInspectBackendRoute={(feedId, routeId) => openTracker(routeId, feedId)}
             onFeedSynced={() => void refreshBackendOverview()}
@@ -390,6 +393,7 @@ export default function App() {
             dataset={dataset}
             catalog={catalog}
             liveStatuses={liveStatuses}
+            sessionAdminKey={sessionAdminKey}
             onOpenCityMap={openCityOnMap}
             onRefreshCatalog={() => void refreshBackendOverview()}
           />
@@ -414,6 +418,8 @@ export default function App() {
             liveStatuses={liveStatuses}
             backendHealth={backendHealth}
             backendError={backendError}
+            sessionAdminKey={sessionAdminKey}
+            setSessionAdminKey={setSessionAdminKey}
             onRefreshBackend={() => void refreshBackendOverview()}
           />
         )}
@@ -1563,6 +1569,7 @@ function CitiesRegistryPage({
   dataset,
   catalog,
   liveStatuses,
+  sessionAdminKey,
   onOpenCityMap,
   onRefreshCatalog,
 }: {
@@ -1570,6 +1577,7 @@ function CitiesRegistryPage({
   dataset: GtfsDataset;
   catalog: CatalogResponse | null;
   liveStatuses: LiveFeedHealthSummary[];
+  sessionAdminKey: string;
   onOpenCityMap: (cityId: string, center?: LatLngTuple, zoom?: number) => void;
   onRefreshCatalog: () => void;
 }) {
@@ -1604,7 +1612,7 @@ function CitiesRegistryPage({
     setSyncingId(feedId);
     setSyncMsg(null);
     try {
-      const res = await syncCityBusFeed(feedId);
+      const res = await syncCityBusFeed(feedId, { adminKey: sessionAdminKey });
       setSyncMsg(`Synced ${res.name}: ${res.routesCount.toLocaleString()} routes, ${res.stopsCount.toLocaleString()} stops.`);
       onRefreshCatalog();
     } catch (e) {
@@ -2267,6 +2275,8 @@ function AdminDashboardPage({
   liveStatuses,
   backendHealth,
   backendError,
+  sessionAdminKey,
+  setSessionAdminKey,
   onRefreshBackend,
 }: {
   cities: CityRecord[];
@@ -2278,6 +2288,8 @@ function AdminDashboardPage({
   liveStatuses: LiveFeedHealthSummary[];
   backendHealth: BackendHealth | null;
   backendError: string | null;
+  sessionAdminKey: string;
+  setSessionAdminKey: React.Dispatch<React.SetStateAction<string>>;
   onRefreshBackend: () => void;
 }) {
   const [localSandboxUnlocked, setLocalSandboxUnlocked] = useState<boolean>(false);
@@ -2286,7 +2298,6 @@ function AdminDashboardPage({
   const [zipError, setZipError] = useState<string | null>(null);
 
   const [backendSyncFeedId, setBackendSyncFeedId] = useState<string>('delhi');
-  const [adminKeyInput, setAdminKeyInput] = useState<string>('');
   const [backendSyncing, setBackendSyncing] = useState<boolean>(false);
   const [backendSyncMsg, setBackendSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -2307,7 +2318,7 @@ function AdminDashboardPage({
     setBackendSyncing(true);
     setBackendSyncMsg(null);
     try {
-      const res = await syncCityBusFeed(backendSyncFeedId, { adminKey: adminKeyInput });
+      const res = await syncCityBusFeed(backendSyncFeedId, { adminKey: sessionAdminKey });
       const msg = `Synced "${res.name}" (${res.routesCount.toLocaleString()} routes, ${res.stopsCount.toLocaleString()} stops, ${res.tripsCount.toLocaleString()} trips).`;
       setBackendSyncMsg({ ok: true, text: msg });
       addLog('Backend Sync', 'SUCCESS', msg);
@@ -2480,16 +2491,28 @@ function AdminDashboardPage({
           </div>
           <div>
             <label htmlFor="admin-key-input" className="block text-[11px] font-bold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>
-              Admin Key (session-only, optional in dev)
+              Admin Key (memory-only, shared across tabs)
             </label>
-            <input
-              id="admin-key-input"
-              type="password"
-              value={adminKeyInput}
-              onChange={(e) => setAdminKeyInput(e.target.value)}
-              placeholder="x-admin-key header value"
-              className="ui-input w-full px-3 py-2 text-xs font-mono-num"
-            />
+            <div className="flex gap-2">
+              <input
+                id="admin-key-input"
+                type="password"
+                autoComplete="off"
+                value={sessionAdminKey}
+                onChange={(e) => setSessionAdminKey(e.target.value)}
+                placeholder="x-admin-key header value"
+                className="ui-input w-full px-3 py-2 text-xs font-mono-num"
+              />
+              {sessionAdminKey && (
+                <button
+                  type="button"
+                  onClick={() => setSessionAdminKey('')}
+                  className="ui-btn px-2.5 py-2 text-[11px] font-semibold shrink-0"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
           <button
             type="button"

@@ -27,6 +27,7 @@ import {
   isValidBbox,
   isValidCoord,
   isValidFeedId,
+  timingSafeEqualStrings,
 } from './config.js';
 
 function createSimpleRateLimiter(windowMs: number, maxRequests: number) {
@@ -141,13 +142,26 @@ export function createApp() {
 
     const adminKey = process.env.ADMIN_API_KEY?.trim();
     const allowDevSync = process.env.ALLOW_DEV_SYNC === 'true';
+    const providedKey = req.get('x-admin-key')?.trim() || '';
     if (adminKey) {
-      if (req.get('x-admin-key') !== adminKey) {
-        res.status(401).json({ error: 'Valid x-admin-key header is required.' });
+      if (!providedKey) {
+        res.status(401).json({
+          code: 'ADMIN_KEY_REQUIRED',
+          error:
+            'Authorization required. Enter your Admin Key in Admin & GTFS Pipeline (passed via x-admin-key header).',
+        });
+        return;
+      }
+      if (!timingSafeEqualStrings(providedKey, adminKey)) {
+        res.status(401).json({
+          code: 'INVALID_ADMIN_KEY',
+          error: 'Invalid x-admin-key header. Verify ADMIN_API_KEY on the backend.',
+        });
         return;
       }
     } else if (!allowDevSync) {
       res.status(401).json({
+        code: 'SYNC_DISABLED',
         error:
           'Sync endpoint is locked. Set ADMIN_API_KEY (and pass x-admin-key) or set ALLOW_DEV_SYNC=true for local development.',
       });

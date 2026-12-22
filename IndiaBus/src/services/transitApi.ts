@@ -191,6 +191,11 @@ export interface LiveVehicle {
   delaySec?: number;
   congestionLevel?: string;
   occupancyStatus?: string;
+  ac?: boolean;
+  electric?: boolean;
+  lowFloor?: boolean;
+  serviceClass?: string;
+  depot?: string;
   sourceTimestamp: number;
   freshnessSec: number;
   isStale: boolean;
@@ -236,6 +241,17 @@ export interface ServiceAlertsPayload {
   error?: string;
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -243,13 +259,20 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
+    let code: string | undefined;
     try {
-      const body = (await res.json()) as { error?: string };
+      const body = (await res.json()) as { error?: string; code?: string };
       if (body?.error) msg = body.error;
+      if (body?.code) code = body.code;
     } catch {
-      // keep HTTP code message
+      if (res.status === 401) {
+        msg = 'Authorization required. Enter your Admin Key in Admin & GTFS Pipeline (x-admin-key).';
+      } else if (res.status === 403) {
+        msg =
+          'Request forbidden (HTTP 403). Verify CORS_ORIGIN / proxy rules and ADMIN_API_KEY configuration on the server.';
+      }
     }
-    throw new Error(msg);
+    throw new ApiError(msg, res.status, code);
   }
   return res.json() as Promise<T>;
 }

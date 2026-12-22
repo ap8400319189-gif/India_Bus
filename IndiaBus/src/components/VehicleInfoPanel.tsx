@@ -96,6 +96,38 @@ export function VehicleInfoPanel({
             {vehicle.scheduleRelationship}
           </span>
         )}
+        {vehicle.serviceClass && (
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+            style={{ color: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
+          >
+            {vehicle.serviceClass}
+          </span>
+        )}
+        {vehicle.electric && (
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+            style={{ color: 'var(--success)', backgroundColor: 'var(--success-soft)' }}
+          >
+            EV
+          </span>
+        )}
+        {vehicle.ac && (
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+            style={{ color: 'var(--text-primary)', backgroundColor: 'var(--bg-muted)' }}
+          >
+            AC
+          </span>
+        )}
+        {vehicle.lowFloor && (
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+            style={{ color: 'var(--text-primary)', backgroundColor: 'var(--bg-muted)' }}
+          >
+            Low-Floor
+          </span>
+        )}
       </div>
 
       <div className="surface-muted p-3 space-y-2 text-xs">
@@ -172,6 +204,7 @@ export function VehicleInfoPanel({
         <span>ID: <strong className="font-mono-num">{vehicle.vehicleId}</strong></span>
         {vehicle.tripId && <span>Trip: <strong className="font-mono-num">{vehicle.tripId}</strong></span>}
         {vehicle.operator && <span>Operator: <strong>{vehicle.operator}</strong></span>}
+        {vehicle.depot && <span>Depot: <strong>{vehicle.depot}</strong></span>}
       </div>
 
       {vehicle.routeId && onInspectRoute && (

@@ -80,7 +80,11 @@ export interface DecodedVehicle {
   delaySec?: number;
   congestionLevel?: string;
   occupancyStatus?: string;
-  wheelchairAccessible?: string;
+  ac?: boolean;
+  electric?: boolean;
+  lowFloor?: boolean;
+  serviceClass?: string;
+  depot?: string;
   sourceTimestamp: number;
   freshnessSec: number;
   isStale: boolean;
@@ -148,10 +152,20 @@ interface RealtimeTargets {
   vehiclePositionsUrl?: string;
   tripUpdatesUrl?: string;
   serviceAlertsUrl?: string;
+  vehiclesInfoUrl?: string;
   headers?: Record<string, string>;
   secretValues: (string | undefined)[];
   source: string;
   attribution?: string;
+}
+
+interface VehicleInfoEntry {
+  ac?: boolean;
+  electric?: boolean;
+  low_floor?: boolean;
+  service?: string;
+  depot?: string;
+  operator?: string;
 }
 
 interface CacheEntry<T> {
@@ -163,6 +177,7 @@ interface CacheEntry<T> {
 const vpCache = new Map<string, CacheEntry<LiveFeedResponse>>();
 const tuCache = new Map<string, CacheEntry<TripUpdatesResponse>>();
 const alertsCache = new Map<string, CacheEntry<ServiceAlertsResponse>>();
+const vehiclesInfoCache = new Map<string, CacheEntry<Record<string, VehicleInfoEntry>>>();
 const inFlightVp = new Map<string, Promise<LiveFeedResponse>>();
 const inFlightTu = new Map<string, Promise<TripUpdatesResponse>>();
 const inFlightAlerts = new Map<string, Promise<ServiceAlertsResponse>>();
@@ -462,6 +477,7 @@ async function resolveRealtimeTargets(cityId: string): Promise<RealtimeTargets |
       vehiclePositionsUrl: entry.liveFeedUrl,
       tripUpdatesUrl: entry.tripUpdatesUrl,
       serviceAlertsUrl: entry.serviceAlertsUrl,
+      vehiclesInfoUrl: entry.vehiclesInfoUrl,
       secretValues: [],
       source: `${entry.agencies[0] || entry.name} (GTFS-RT via reclaim.city)`,
       attribution: entry.liveAttribution || `Live bus data: ${entry.name}, via reclaim.city`,
@@ -482,12 +498,36 @@ async function resolveRealtimeTargets(cityId: string): Promise<RealtimeTargets |
   return null;
 }
 
+async function fetchVehiclesInfo(
+  cityId: string,
+  url: string | undefined
+): Promise<Record<string, VehicleInfoEntry>> {
+  if (!url || !isSafePublicHttpUrl(url)) return {};
+  const cached = vehiclesInfoCache.get(cityId);
+  if (cached && Date.now() < cached.expiresAtMs) return cached.data;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return {};
+    const bytes = await readResponseBytesWithLimit(res, 5 * 1024 * 1024);
+    const json = JSON.parse(new TextDecoder('utf-8').decode(bytes)) as { v?: Record<string, VehicleInfoEntry> };
+    const map = json && typeof json.v === 'object' && json.v ? json.v : {};
+    vehiclesInfoCache.set(cityId, { data: map, fetchedAtMs: Date.now(), expiresAtMs: Date.now() + 60000 });
+    return map;
+  } catch {
+    return cached?.data || {};
+  }
+}
+
 function enrichVehiclesWithContext(
   cityId: string,
   vehicles: DecodedVehicle[],
   tripUpdates: DecodedTripUpdate[],
   nowSec: number,
-  staleSec: number
+  staleSec: number,
+  vehicleInfoMap: Record<string, VehicleInfoEntry> = {}
 ): DecodedVehicle[] {
   const staticCache = getCityCache(cityId);
   const tuByTrip = new Map<string, DecodedTripUpdate>();
@@ -501,6 +541,7 @@ function enrichVehiclesWithContext(
     const freshnessSec = Math.max(0, nowSec - v.sourceTimestamp);
     const isStale = freshnessSec > staleSec;
     const tu = (v.tripId && tuByTrip.get(v.tripId)) || tuByVehicle.get(v.vehicleId);
+    const info = vehicleInfoMap[v.vehicleId];
 
     const routeId = v.routeId || tu?.routeId;
     const tripId = v.tripId || tu?.tripId;
@@ -523,7 +564,7 @@ function enrichVehiclesWithContext(
       routeShortName: routeMeta?.route_short_name || v.routeShortName || routeId,
       routeLongName: routeMeta?.route_long_name || v.routeLongName,
       routeColor: routeMeta?.route_color || v.routeColor,
-      operator: routeMeta?.operator || v.operator,
+      operator: info?.operator || routeMeta?.operator || v.operator,
       origin: routeMeta?.origin ?? null,
       destination: routeMeta?.destination ?? null,
       currentStopName: currentStopName || v.currentStopName,
@@ -531,6 +572,11 @@ function enrichVehiclesWithContext(
       nextStopName: nextStopName || v.nextStopName,
       etaSec: nextStu?.arrivalTime ?? nextStu?.departureTime ?? v.etaSec,
       delaySec: nextStu?.arrivalDelaySec ?? nextStu?.departureDelaySec ?? tu?.delaySec ?? v.delaySec,
+      ac: typeof info?.ac === 'boolean' ? info.ac : v.ac,
+      electric: typeof info?.electric === 'boolean' ? info.electric : v.electric,
+      lowFloor: typeof info?.low_floor === 'boolean' ? info.low_floor : v.lowFloor,
+      serviceClass: typeof info?.service === 'string' ? info.service : v.serviceClass,
+      depot: typeof info?.depot === 'string' ? info.depot : v.depot,
       freshnessSec,
       isStale,
       trackingStatus: isStale ? 'DELAYED' : 'LIVE',
@@ -787,13 +833,14 @@ export async function getLiveVehicles(
       }
 
       try {
-        // Fetch VehiclePositions and TripUpdates concurrently (TripUpdates failure is non-fatal)
-        const [vpRes, tuResp] = await Promise.all([
+        // Fetch VehiclePositions, TripUpdates, and optional vehicles_info concurrently
+        const [vpRes, tuResp, infoMap] = await Promise.all([
           fetch(target.vehiclePositionsUrl, {
             headers: { 'User-Agent': USER_AGENT, ...(target.headers || {}) },
             signal: AbortSignal.timeout(getFetchTimeoutMs()),
           }),
           target.tripUpdatesUrl ? getTripUpdates(cityId).catch(() => null) : Promise.resolve(null),
+          fetchVehiclesInfo(cityId, target.vehiclesInfoUrl),
         ]);
 
         if (!vpRes.ok) {
@@ -803,7 +850,14 @@ export async function getLiveVehicles(
         const nowSec = Math.floor(Date.now() / 1000);
         const decoded = decodeVehiclePositionsBuffer(bytes, { nowSec, staleThresholdSec: staleSec });
         const tripUpdates = tuResp?.tripUpdates || [];
-        const enriched = enrichVehiclesWithContext(cityId, decoded.vehicles, tripUpdates, nowSec, staleSec);
+        const enriched = enrichVehiclesWithContext(
+          cityId,
+          decoded.vehicles,
+          tripUpdates,
+          nowSec,
+          staleSec,
+          infoMap
+        );
 
         const base: LiveFeedResponse = {
           cityId,
@@ -867,6 +921,39 @@ export async function getLiveVehicles(
   return finalizeLiveResponse(base, bbox, filters, filters?.limit);
 }
 
+/**
+ * Compute true age relative to current wall clock so a frozen upstream feed
+ * (whose status.json stopped rewriting days ago) is honestly classified DELAYED.
+ */
+export function classifyFeedHealth(
+  json: Record<string, unknown>,
+  nowSec: number,
+  staleThresholdSec: number
+): { status: TrackingStatus; effectiveFixAgeSec: number | null; ok: boolean; vehicles: number | null } {
+  const vehicles = typeof json.vehicles === 'number' ? json.vehicles : null;
+  const reportedFixAge = typeof json.newest_fix_age_s === 'number' ? json.newest_fix_age_s : null;
+  const feedTime = toUnixSec(json.feed_time) ?? toUnixSec(json.generated);
+  const newestFixTs = toUnixSec(json.newest_fix);
+  const ok = Boolean(json.ok);
+
+  let effectiveFixAgeSec: number | null = reportedFixAge;
+  if (newestFixTs !== null) {
+    effectiveFixAgeSec = Math.max(0, nowSec - newestFixTs);
+  } else if (feedTime !== null) {
+    const feedAge = Math.max(0, nowSec - feedTime);
+    effectiveFixAgeSec = reportedFixAge !== null ? Math.max(reportedFixAge, feedAge) : feedAge;
+  }
+
+  const status: TrackingStatus =
+    !ok || vehicles === null || vehicles === 0
+      ? 'UNAVAILABLE'
+      : effectiveFixAgeSec !== null && effectiveFixAgeSec > staleThresholdSec
+      ? 'DELAYED'
+      : 'LIVE';
+
+  return { status, effectiveFixAgeSec, ok, vehicles };
+}
+
 export async function getLiveFeedStatuses(): Promise<LiveFeedHealthSummary[]> {
   if (statusOverviewCache && Date.now() < statusOverviewCache.expiresAt) {
     return statusOverviewCache.data;
@@ -875,6 +962,7 @@ export async function getLiveFeedStatuses(): Promise<LiveFeedHealthSummary[]> {
   const catalog = await getBusFeedCatalog();
   const liveEntries = catalog.coveredBusFeeds.filter((f) => f.hasLiveFeed);
   const staleSec = getStaleThresholdSec();
+  const nowSec = Math.floor(Date.now() / 1000);
 
   const summaries = await Promise.all(
     liveEntries.map(async (entry): Promise<LiveFeedHealthSummary> => {
@@ -906,15 +994,7 @@ export async function getLiveFeedStatuses(): Promise<LiveFeedHealthSummary[]> {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = (await res.json()) as Record<string, unknown>;
-        const vehicles = typeof json.vehicles === 'number' ? json.vehicles : null;
-        const fixAge = typeof json.newest_fix_age_s === 'number' ? json.newest_fix_age_s : null;
-        const ok = Boolean(json.ok);
-        const status: TrackingStatus =
-          !ok || vehicles === null || vehicles === 0
-            ? 'UNAVAILABLE'
-            : fixAge !== null && fixAge > staleSec
-            ? 'DELAYED'
-            : 'LIVE';
+        const health = classifyFeedHealth(json, nowSec, staleSec);
         return {
           id: entry.id,
           name: entry.name,
@@ -924,13 +1004,13 @@ export async function getLiveFeedStatuses(): Promise<LiveFeedHealthSummary[]> {
           hasLiveFeed: entry.hasLiveFeed,
           statusUrl: entry.statusUrl,
           attribution: entry.liveAttribution,
-          ok,
-          trackingStatus: status,
-          vehicles,
+          ok: health.ok,
+          trackingStatus: health.status,
+          vehicles: health.vehicles,
           onTrip: typeof json.on_trip === 'number' ? json.on_trip : null,
           onRoute: typeof json.on_route === 'number' ? json.on_route : null,
           tripUpdates: typeof json.trip_updates === 'number' ? json.trip_updates : null,
-          newestFixAgeSec: fixAge,
+          newestFixAgeSec: health.effectiveFixAgeSec,
           generatedIso: typeof json.generated_iso === 'string' ? json.generated_iso : null,
         };
       } catch (err) {
@@ -965,6 +1045,7 @@ export function clearRealtimeCacheForTest(): void {
   vpCache.clear();
   tuCache.clear();
   alertsCache.clear();
+  vehiclesInfoCache.clear();
   inFlightVp.clear();
   inFlightTu.clear();
   inFlightAlerts.clear();

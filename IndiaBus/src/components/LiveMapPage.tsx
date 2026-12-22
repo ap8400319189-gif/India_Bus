@@ -57,6 +57,7 @@ const CITY_CENTERS: Record<string, { center: LatLngTuple; zoom: number }> = {
   hr: { center: [29.0588, 76.0856], zoom: 8 },
   tricity: { center: [30.7333, 76.7794], zoom: 12 },
   osrtc: { center: [20.2961, 85.8245], zoom: 8 },
+  rjrtc: { center: [26.9124, 75.7873], zoom: 7 },
   kanpur: { center: [26.4499, 80.3319], zoom: 12 },
   lucknow: { center: [26.8467, 80.9462], zoom: 12 },
   jaipur: { center: [26.9124, 75.7873], zoom: 12 },
@@ -70,6 +71,7 @@ export function LiveMapPage({
   catalog,
   backendError,
   initialFocus,
+  sessionAdminKey,
   onOpenAdmin,
   onInspectBackendRoute,
   onFeedSynced,
@@ -79,6 +81,7 @@ export function LiveMapPage({
   catalog: CatalogResponse | null;
   backendError: string | null;
   initialFocus: LiveMapFocus;
+  sessionAdminKey: string;
   onOpenAdmin: () => void;
   onInspectBackendRoute: (feedId: string, routeId: string) => void;
   onFeedSynced: () => void;
@@ -290,7 +293,7 @@ export function LiveMapPage({
     setSyncingStatic(true);
     setStaticNote('Downloading and indexing GTFS ZIP on backend…');
     try {
-      const res = await syncCityBusFeed(selectedFeedId);
+      const res = await syncCityBusFeed(selectedFeedId, { adminKey: sessionAdminKey });
       setStaticNote(
         `Synced ${res.routesCount.toLocaleString()} routes & ${res.stopsCount.toLocaleString()} stops`
       );
@@ -301,7 +304,7 @@ export function LiveMapPage({
       setStaticNote(
         err instanceof Error
           ? `Sync unavailable: ${err.message}`
-          : 'Sync failed. Configure ALLOW_DEV_SYNC=true or x-admin-key in Admin.'
+          : 'Sync failed. Enter your Admin Key in Sync & Admin or set ALLOW_DEV_SYNC=true on the backend.'
       );
     } finally {
       setSyncingStatic(false);
