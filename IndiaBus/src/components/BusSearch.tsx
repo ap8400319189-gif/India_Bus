@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,6 +12,13 @@ import {
   Star,
 } from 'lucide-react';
 import { API_BASE } from '../services/transitApi';
+
+export interface BusSearchPreset {
+  from: string;
+  to: string;
+  date: string;
+  seq: number;
+}
 
 interface AbhiBusService {
   optionNumber: number;
@@ -44,7 +51,7 @@ interface AbhiBusSearchResponse {
 
 const ABHIBUS_HOME = 'https://www.abhibus.com';
 
-function todayInIst(): string {
+export function todayInIst(): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
     year: 'numeric',
@@ -53,56 +60,69 @@ function todayInIst(): string {
   }).format(new Date());
 }
 
-export function BusSearch() {
+export function BusSearch({ preset }: { preset?: BusSearchPreset | null }) {
   const minDate = todayInIst();
-  const [from, setFrom] = useState<string>('');
-  const [to, setTo] = useState<string>('');
-  const [date, setDate] = useState<string>(minDate);
+  const [from, setFrom] = useState<string>(preset?.from || '');
+  const [to, setTo] = useState<string>(preset?.to || '');
+  const [date, setDate] = useState<string>(preset?.date || minDate);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AbhiBusSearchResponse | null>(null);
 
-  const runSearch = async (page = 1) => {
-    const src = from.trim();
-    const dst = to.trim();
-    if (src.length < 2 || dst.length < 2) {
-      setError('Enter both departure and destination cities (at least 2 characters each).');
-      return;
-    }
-    if (src.toLowerCase() === dst.toLowerCase()) {
-      setError('Departure and destination cities must be different.');
-      return;
-    }
+  const runSearch = useCallback(
+    async (page = 1, override?: { from: string; to: string; date: string }) => {
+      const src = (override?.from ?? from).trim();
+      const dst = (override?.to ?? to).trim();
+      const jdate = override?.date ?? date;
+      if (src.length < 2 || dst.length < 2) {
+        setError('Enter both departure and destination cities (at least 2 characters each).');
+        return;
+      }
+      if (src.toLowerCase() === dst.toLowerCase()) {
+        setError('Departure and destination cities must be different.');
+        return;
+      }
 
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ from: src, to: dst, date, page: String(page) });
-      const res = await fetch(`${API_BASE}/api/buses/search?${params.toString()}`, {
-        headers: { Accept: 'application/json' },
-      });
-      const body = (await res.json().catch(() => null)) as
-        | (AbhiBusSearchResponse & { error?: string })
-        | null;
-      if (!res.ok) {
-        throw new Error(body?.error || `Bus search failed (HTTP ${res.status}).`);
+      setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ from: src, to: dst, date: jdate, page: String(page) });
+        const res = await fetch(`${API_BASE}/api/buses/search?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
+        });
+        const body = (await res.json().catch(() => null)) as
+          | (AbhiBusSearchResponse & { error?: string })
+          | null;
+        if (!res.ok) {
+          throw new Error(body?.error || `Bus search failed (HTTP ${res.status}).`);
+        }
+        if (!body || !Array.isArray(body.buses)) {
+          throw new Error('Unexpected response format from bus search API.');
+        }
+        setResult(body);
+      } catch (err) {
+        if (page === 1) setResult(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to fetch buses right now. Please try abhibus.com.'
+        );
+      } finally {
+        setLoading(false);
       }
-      if (!body || !Array.isArray(body.buses)) {
-        throw new Error('Unexpected response format from bus search API.');
-      }
-      setResult(body);
-    } catch (err) {
-      if (page === 1) setResult(null);
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to fetch buses right now. Please try abhibus.com.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [from, to, date]
+  );
+
+  useEffect(() => {
+    if (!preset) return;
+    setFrom(preset.from);
+    setTo(preset.to);
+    setDate(preset.date);
+    void runSearch(1, { from: preset.from, to: preset.to, date: preset.date });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset?.seq]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
