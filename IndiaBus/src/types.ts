@@ -17,6 +17,7 @@ export type TileLayerMode = 'auto' | 'osm' | 'positron' | 'dark';
 export type NavTabId =
   | 'home'
   | 'live'
+  | 'search'
   | 'plan'
   | 'routes'
   | 'nearby'

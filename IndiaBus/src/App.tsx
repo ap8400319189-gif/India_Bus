@@ -32,6 +32,7 @@ import {
 import { useTheme } from './context/ThemeContext';
 import { IndiaBusMap } from './components/IndiaBusMap';
 import { CITY_CENTERS, LiveMapPage } from './components/LiveMapPage';
+import { BusSearch } from './components/BusSearch';
 import { StatusBadge, TrackingStatusPill, formatFreshness } from './components/StatusBadge';
 import { StopAutocomplete } from './components/StopAutocomplete';
 import { INITIAL_CITIES, INITIAL_DEMO_DATASET } from './data/initialData';
@@ -225,6 +226,7 @@ export default function App() {
   const navItems: { id: NavTabId; label: string }[] = [
     { id: 'home', label: 'Home' },
     { id: 'live', label: 'Live Map' },
+    { id: 'search', label: 'All India' },
     { id: 'plan', label: 'Plan Journey' },
     { id: 'routes', label: 'Bus Routes' },
     { id: 'nearby', label: 'Nearby Stops' },
@@ -374,6 +376,7 @@ export default function App() {
             onFeedSynced={() => void refreshBackendOverview()}
           />
         )}
+        {activeTab === 'search' && <BusSearch />}
         {activeTab === 'plan' && (
           <PlanJourneyPage
             dataset={dataset}

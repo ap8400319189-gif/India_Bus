@@ -21,6 +21,7 @@ import {
   getTripUpdates,
 } from './realtime.js';
 import { getSupabaseStatus, syncStaticFeedToSupabase } from './supabaseSync.js';
+import { createAbhiBusRouter } from './abhibus.js';
 import { getKanpurSimProvider } from './sim/kanpurProvider.js';
 import { createKanpurSimRouter } from './sim/routes.js';
 import {
@@ -461,6 +462,9 @@ export function createApp() {
   // Isolated Kanpur sample timetable simulation (never mixed into GTFS-RT or Supabase live_locations)
   const kanpurSimProvider = getKanpurSimProvider();
   app.use('/api/sim/kanpur', createKanpurSimRouter(kanpurSimProvider));
+
+  // All-India intercity bus search backed by AbhiBus public MCP endpoint
+  app.use('/api/buses', createAbhiBusRouter());
 
   // 404 handler for unknown API routes
   app.use('/api', (_req, res) => {
