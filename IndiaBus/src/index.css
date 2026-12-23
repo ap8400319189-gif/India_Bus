@@ -1,1 +1,246 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+ * IndiaBus Centralized Design Tokens (Light & Dark Theme)
+ * ============================================================================ */
+
+:root,
+[data-theme="light"] {
+  --bg-main: #F8FAFC;
+  --bg-secondary: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-muted: #F1F5F9;
+  --border-color: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.12);
+  --warning: #D97706;
+  --warning-soft: rgba(217, 119, 6, 0.12);
+  --danger: #DC2626;
+  --danger-soft: rgba(220, 38, 38, 0.12);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 6px 20px rgba(15, 23, 42, 0.04);
+  --shadow-elevated: 0 10px 30px rgba(15, 23, 42, 0.10);
+  --map-bg: #E2E8F0;
+}
+
+.dark,
+[data-theme="dark"] {
+  --bg-main: #0B1220;
+  --bg-secondary: #111827;
+  --bg-card: #1F2937;
+  --bg-muted: #162032;
+  --border-color: #374151;
+  --border-strong: #4B5563;
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+  --accent: #3B82F6;
+  --accent-hover: #60A5FA;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --success: #10B981;
+  --success-soft: rgba(16, 185, 129, 0.16);
+  --warning: #F59E0B;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --danger: #EF4444;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --shadow-elevated: 0 14px 36px rgba(0, 0, 0, 0.45);
+  --map-bg: #0F172A;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Surface primitives — crisp modern transit platform look in both themes */
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.surface-panel {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.surface-muted {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.ui-input {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  color: var(--text-primary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.2s ease;
+}
+.ui-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+.ui-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.ui-btn {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ui-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background-color: var(--bg-muted);
+}
+.ui-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-btn-primary {
+  background-color: var(--accent);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #FFFFFF;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ui-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  transform: translateY(-1px);
+}
+.ui-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ui-btn-icon {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 9999px;
+  color: var(--text-primary);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: all 0.15s ease;
+}
+.ui-btn-icon:hover:not(:disabled) {
+  background-color: var(--bg-muted);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ui-tab-active {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  border-radius: 10px;
+}
+
+/* Native select dropdowns respect dark theme */
+.dark select,
+.dark input[type="date"],
+.dark input[type="time"] {
+  color-scheme: dark;
+}
+
+/* Leaflet map theming for both light and dark modes */
+.leaflet-container {
+  background: var(--map-bg) !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  z-index: 1 !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--bg-card) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--shadow-elevated) !important;
+  padding: 2px !important;
+}
+
+.leaflet-popup-tip {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.leaflet-popup-close-button {
+  color: var(--text-secondary) !important;
+}
+.leaflet-popup-close-button:hover {
+  color: var(--text-primary) !important;
+}
+
+.leaflet-control-attribution {
+  background: var(--bg-secondary) !important;
+  color: var(--text-secondary) !important;
+  opacity: 0.92;
+  font-size: 10px !important;
+  border-top-left-radius: 8px;
+  padding: 2px 8px !important;
+  border-top: 1px solid var(--border-color);
+  border-left: 1px solid var(--border-color);
+}
+.leaflet-control-attribution a {
+  color: var(--accent) !important;
+}
+
+.indiabus-marker-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+
+.indiabus-tiles-dark {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(80%);
+}
+
+.indiabus-tiles-muted {
+  filter: grayscale(40%) brightness(104%) contrast(95%);
+}
+
+.indiabus-tiles-osm {
+  filter: none;
+}
