@@ -2338,6 +2338,10 @@ function AboutPage() {
             <TrackingStatusPill status="UNAVAILABLE" />
             <p style={{ color: 'var(--text-secondary)' }}>No usable static or live tracking feed is currently responding.</p>
           </div>
+          <div className="surface-muted p-3 space-y-1 sm:col-span-2">
+            <TrackingStatusPill status="SIMULATED" />
+            <p style={{ color: 'var(--text-secondary)' }}>Calculated from a sample timetable clock (for example, Kanpur sample dataset). Not a real bus position, GPS fix, or live feed.</p>
+          </div>
         </div>
       </div>
     </div>

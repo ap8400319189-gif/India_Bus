@@ -9,6 +9,9 @@ interface StopAutocompleteProps {
   selectedStopId: string;
   onSelectStop: (stop: GtfsStop | null) => void;
   icon?: React.ReactNode;
+  allowFreeText?: boolean;
+  externalQuery?: string;
+  onQueryChange?: (value: string) => void;
 }
 
 export function StopAutocomplete({
@@ -19,18 +22,32 @@ export function StopAutocomplete({
   selectedStopId,
   onSelectStop,
   icon,
+  allowFreeText = false,
+  externalQuery,
+  onQueryChange,
 }: StopAutocompleteProps) {
   const selectedStop = useMemo(
     () => stops.find((s) => s.stop_id === selectedStopId) || null,
     [stops, selectedStopId]
   );
-  const [query, setQuery] = useState<string>(selectedStop?.stop_name || '');
+  const [internalQuery, setInternalQuery] = useState<string>(selectedStop?.stop_name || '');
   const [open, setOpen] = useState<boolean>(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
 
+  const isControlledQuery = externalQuery !== undefined;
+  const query = isControlledQuery ? externalQuery : internalQuery;
+  const updateQuery = (next: string) => {
+    if (!isControlledQuery) setInternalQuery(next);
+    onQueryChange?.(next);
+  };
+
   useEffect(() => {
-    setQuery(selectedStop ? selectedStop.stop_name : '');
-  }, [selectedStop]);
+    if (!allowFreeText && !isControlledQuery) {
+      setInternalQuery(selectedStop ? selectedStop.stop_name : '');
+    } else if (selectedStop && !isControlledQuery) {
+      setInternalQuery(selectedStop.stop_name);
+    }
+  }, [selectedStop, allowFreeText, isControlledQuery]);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -60,7 +77,7 @@ export function StopAutocomplete({
     } else if (e.key === 'Enter' && open && activeIndex >= 0 && matches[activeIndex]) {
       e.preventDefault();
       onSelectStop(matches[activeIndex]);
-      setQuery(matches[activeIndex].stop_name);
+      updateQuery(matches[activeIndex].stop_name);
       setOpen(false);
       setActiveIndex(-1);
     } else if (e.key === 'Escape') {
@@ -96,7 +113,7 @@ export function StopAutocomplete({
           onKeyDown={handleKeyDown}
           onChange={(e) => {
             const val = e.target.value;
-            setQuery(val);
+            updateQuery(val);
             setOpen(true);
             setActiveIndex(0);
             const exact = stops.find((s) => s.stop_name.toLowerCase() === val.trim().toLowerCase());
@@ -122,7 +139,7 @@ export function StopAutocomplete({
               aria-selected={idx === activeIndex || st.stop_id === selectedStopId}
               onMouseDown={() => {
                 onSelectStop(st);
-                setQuery(st.stop_name);
+                updateQuery(st.stop_name);
                 setOpen(false);
                 setActiveIndex(-1);
               }}

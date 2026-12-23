@@ -1,3 +1,4 @@
+import { Clock } from 'lucide-react';
 import { DATA_STATUS, type DataStatus, type TrackingStatus, type VerificationStatus } from '../types';
 
 export function TrackingStatusPill({
@@ -26,6 +27,12 @@ export function TrackingStatusPill({
       dot: 'var(--accent)',
       label: 'SCHEDULED',
     },
+    SIMULATED: {
+      bg: 'var(--sim-soft)',
+      color: 'var(--sim)',
+      dot: 'var(--sim)',
+      label: 'SIMULATED',
+    },
     UNAVAILABLE: {
       bg: 'var(--bg-muted)',
       color: 'var(--text-secondary)',
@@ -40,11 +47,15 @@ export function TrackingStatusPill({
       className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase font-mono-num"
       style={{ backgroundColor: s.bg, color: s.color }}
     >
-      <span
-        className={`w-1.5 h-1.5 rounded-full shrink-0 ${status === 'LIVE' ? 'animate-pulse' : ''}`}
-        style={{ backgroundColor: s.dot }}
-        aria-hidden="true"
-      />
+      {status === 'SIMULATED' ? (
+        <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+      ) : (
+        <span
+          className={`w-1.5 h-1.5 rounded-full shrink-0 ${status === 'LIVE' ? 'animate-pulse' : ''}`}
+          style={{ backgroundColor: s.dot }}
+          aria-hidden="true"
+        />
+      )}
       <span>{s.label}</span>
       {typeof freshnessSec === 'number' && (status === 'LIVE' || status === 'DELAYED') && (
         <span className="opacity-80">• {formatFreshness(freshnessSec)}</span>
