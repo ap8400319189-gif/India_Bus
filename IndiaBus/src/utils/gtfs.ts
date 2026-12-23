@@ -105,12 +105,21 @@ export function parseGtfsTimeToSec(raw: string): number | null {
   return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
 
+const MAX_BROWSER_ZIP_BYTES = 50 * 1024 * 1024;
+const MAX_BROWSER_UNCOMPRESSED_BYTES = 150 * 1024 * 1024;
+
 export async function extractGtfsZip(file: File): Promise<Record<string, string>> {
+  if (file.size > MAX_BROWSER_ZIP_BYTES) {
+    throw new Error(
+      `GTFS ZIP is too large (${Math.round(file.size / 1024 / 1024)} MB) for in-browser parsing (max 50 MB). Use the backend sync pipeline instead.`
+    );
+  }
   const buf = await file.arrayBuffer();
   const view = new DataView(buf);
   const bytes = new Uint8Array(buf);
   const decoder = new TextDecoder('utf-8');
-  const files: Record<string, string> = {};
+  const files: Record<string, string> = Object.create(null);
+  let totalUncompressed = 0;
 
   let eocd = bytes.length - 22;
   while (eocd >= 0 && view.getUint32(eocd, true) !== 0x06054b50) eocd--;
@@ -136,11 +145,46 @@ export async function extractGtfsZip(file: File): Promise<Record<string, string>
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     if (start + size > bytes.length) throw new Error(`Truncated payload for ${name}.`);
     const data = bytes.slice(start, start + size);
-    if (compression === 0) files[name] = decoder.decode(data);
-    else if (compression === 8 && typeof DecompressionStream !== 'undefined') {
-      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      files[name] = await new Response(stream).text();
+    let text: string;
+    if (compression === 0) {
+      totalUncompressed += data.byteLength;
+      if (totalUncompressed > MAX_BROWSER_UNCOMPRESSED_BYTES) {
+        throw new Error('Decompressed GTFS content exceeds 150 MB browser limit. Use the backend sync pipeline.');
+      }
+      text = decoder.decode(data);
+    } else if (compression === 8 && typeof DecompressionStream !== 'undefined') {
+      const reader = new Blob([data])
+        .stream()
+        .pipeThrough(new DecompressionStream('deflate-raw'))
+        .getReader();
+      const chunks: Uint8Array[] = [];
+      let entryBytes = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            entryBytes += value.byteLength;
+            totalUncompressed += value.byteLength;
+            if (totalUncompressed > MAX_BROWSER_UNCOMPRESSED_BYTES) {
+              await reader.cancel();
+              throw new Error('Decompressed GTFS content exceeds 150 MB browser limit. Use the backend sync pipeline.');
+            }
+            chunks.push(value);
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const combined = new Uint8Array(entryBytes);
+      let off = 0;
+      for (const c of chunks) {
+        combined.set(c, off);
+        off += c.byteLength;
+      }
+      text = decoder.decode(combined);
     } else throw new Error(`Unsupported compression in ${name}.`);
+    files[name] = text;
   }
 
   return files;
@@ -260,7 +304,15 @@ export function parseAndValidateGtfs(
         rejections.push({ file: 'stops.txt', row: idx + 2, reason: 'Missing stop_id or stop_name' });
         return;
       }
-      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lon) ||
+        lat < -90 ||
+        lat > 90 ||
+        lon < -180 ||
+        lon > 180 ||
+        (Math.abs(lat) < 0.0001 && Math.abs(lon) < 0.0001)
+      ) {
         rejections.push({
           file: 'stops.txt',
           row: idx + 2,

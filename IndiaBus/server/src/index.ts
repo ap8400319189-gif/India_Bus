@@ -27,6 +27,7 @@ import {
   isValidBbox,
   isValidCoord,
   isValidFeedId,
+  redactSecrets,
   timingSafeEqualStrings,
 } from './config.js';
 
@@ -37,7 +38,15 @@ function createSimpleRateLimiter(windowMs: number, maxRequests: number) {
     const now = Date.now();
     const existing = buckets.get(ip);
     if (!existing || now > existing.resetAt) {
-      if (buckets.size > 5000) buckets.clear();
+      if (buckets.size >= 5000) {
+        for (const [k, v] of buckets) {
+          if (now > v.resetAt) buckets.delete(k);
+        }
+        if (buckets.size >= 5000) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey !== undefined) buckets.delete(oldestKey);
+        }
+      }
       buckets.set(ip, { count: 1, resetAt: now + windowMs });
       next();
       return;
@@ -49,6 +58,22 @@ function createSimpleRateLimiter(windowMs: number, maxRequests: number) {
     }
     next();
   };
+}
+
+function parseFiniteQueryNumber(raw: unknown): number {
+  if (typeof raw !== 'string') return NaN;
+  const trimmed = raw.trim();
+  if (!trimmed) return NaN;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function getConfiguredSecrets(): (string | undefined)[] {
+  return [
+    process.env.ADMIN_API_KEY,
+    process.env.DELHI_OTD_API_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ];
 }
 
 export function createApp() {
@@ -80,6 +105,7 @@ export function createApp() {
 
   app.use(express.json({ limit: '256kb' }));
   app.use('/api', createSimpleRateLimiter(60_000, 240));
+  const syncRateLimiter = createSimpleRateLimiter(60_000, 15);
 
   // Health endpoint
   app.get('/api/health', (_req, res) => {
@@ -106,7 +132,10 @@ export function createApp() {
       });
     } catch (err) {
       res.status(502).json({
-        error: err instanceof Error ? err.message : 'Catalog fetch failed',
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'Catalog fetch failed',
+          getConfiguredSecrets()
+        ),
       });
     }
   });
@@ -121,7 +150,10 @@ export function createApp() {
       });
     } catch (err) {
       res.status(502).json({
-        error: err instanceof Error ? err.message : 'Failed to inspect live feeds status',
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'Failed to inspect live feeds status',
+          getConfiguredSecrets()
+        ),
       });
     }
   });
@@ -133,7 +165,7 @@ export function createApp() {
 
   // Download & parse static GTFS ZIP for a feed
   // Protected by ADMIN_API_KEY unless ALLOW_DEV_SYNC=true explicitly for local development
-  app.post('/api/cities/:feedId/sync', async (req, res) => {
+  app.post('/api/cities/:feedId/sync', syncRateLimiter, async (req, res) => {
     const feedId = req.params.feedId;
     if (!isValidFeedId(feedId)) {
       res.status(400).json({ error: 'Invalid feedId format.' });
@@ -189,7 +221,7 @@ export function createApp() {
       } catch (dbErr) {
         console.warn(
           `Supabase sync warning for ${feedId}:`,
-          dbErr instanceof Error ? dbErr.message : dbErr
+          redactSecrets(dbErr instanceof Error ? dbErr.message : String(dbErr), getConfiguredSecrets())
         );
       }
 
@@ -209,7 +241,10 @@ export function createApp() {
       });
     } catch (err) {
       res.status(502).json({
-        error: err instanceof Error ? err.message : 'GTFS sync failed',
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'GTFS sync failed',
+          getConfiguredSecrets()
+        ),
       });
     }
   });
@@ -222,10 +257,10 @@ export function createApp() {
       return;
     }
 
-    const minLat = Number(req.query.minLat);
-    const minLng = Number(req.query.minLng);
-    const maxLat = Number(req.query.maxLat);
-    const maxLng = Number(req.query.maxLng);
+    const minLat = parseFiniteQueryNumber(req.query.minLat);
+    const minLng = parseFiniteQueryNumber(req.query.minLng);
+    const maxLat = parseFiniteQueryNumber(req.query.maxLat);
+    const maxLng = parseFiniteQueryNumber(req.query.maxLng);
 
     if (!isValidBbox(minLat, minLng, maxLat, maxLng)) {
       res.status(400).json({
@@ -314,8 +349,8 @@ export function createApp() {
       res.status(400).json({ error: 'Invalid feedId format.' });
       return;
     }
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
+    const lat = parseFiniteQueryNumber(req.query.lat);
+    const lng = parseFiniteQueryNumber(req.query.lng);
     if (!isValidCoord(lat, lng)) {
       res.status(400).json({ error: 'Valid lat and lng query params required.' });
       return;
@@ -352,10 +387,10 @@ export function createApp() {
 
     let bbox: { minLat: number; minLng: number; maxLat: number; maxLng: number } | undefined;
     if (hasAnyBbox) {
-      const minLat = Number(req.query.minLat);
-      const minLng = Number(req.query.minLng);
-      const maxLat = Number(req.query.maxLat);
-      const maxLng = Number(req.query.maxLng);
+      const minLat = parseFiniteQueryNumber(req.query.minLat);
+      const minLng = parseFiniteQueryNumber(req.query.minLng);
+      const maxLat = parseFiniteQueryNumber(req.query.maxLat);
+      const maxLng = parseFiniteQueryNumber(req.query.maxLng);
       if (!isValidBbox(minLat, minLng, maxLat, maxLng)) {
         res.status(400).json({ error: 'Invalid bbox coordinates.' });
         return;
@@ -363,13 +398,22 @@ export function createApp() {
       bbox = { minLat, minLng, maxLat, maxLng };
     }
 
-    const live = await getLiveVehicles(feedId, bbox, {
-      q: typeof req.query.q === 'string' ? req.query.q : undefined,
-      routeId: typeof req.query.routeId === 'string' ? req.query.routeId : undefined,
-      status: typeof req.query.status === 'string' ? req.query.status : undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined,
-    });
-    res.json(live);
+    try {
+      const live = await getLiveVehicles(feedId, bbox, {
+        q: typeof req.query.q === 'string' ? req.query.q : undefined,
+        routeId: typeof req.query.routeId === 'string' ? req.query.routeId : undefined,
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      });
+      res.json(live);
+    } catch (err) {
+      res.status(502).json({
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'Failed to load live vehicles',
+          getConfiguredSecrets()
+        ),
+      });
+    }
   });
 
   // GTFS-Realtime Trip Updates
@@ -379,8 +423,17 @@ export function createApp() {
       res.status(400).json({ error: 'Invalid feedId format.' });
       return;
     }
-    const updates = await getTripUpdates(feedId);
-    res.json(updates);
+    try {
+      const updates = await getTripUpdates(feedId);
+      res.json(updates);
+    } catch (err) {
+      res.status(502).json({
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'Failed to load trip updates',
+          getConfiguredSecrets()
+        ),
+      });
+    }
   });
 
   // GTFS-Realtime Service Alerts
@@ -390,8 +443,17 @@ export function createApp() {
       res.status(400).json({ error: 'Invalid feedId format.' });
       return;
     }
-    const alerts = await getServiceAlerts(feedId);
-    res.json(alerts);
+    try {
+      const alerts = await getServiceAlerts(feedId);
+      res.json(alerts);
+    } catch (err) {
+      res.status(502).json({
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'Failed to load service alerts',
+          getConfiguredSecrets()
+        ),
+      });
+    }
   });
 
   // 404 handler for unknown API routes

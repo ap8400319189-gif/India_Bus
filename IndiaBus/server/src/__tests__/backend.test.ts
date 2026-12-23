@@ -405,29 +405,37 @@ describe('HTTP API endpoints & security', () => {
   });
 
   test('POST /api/cities/:feedId/sync enforces structured auth codes for ADMIN_API_KEY and ALLOW_DEV_SYNC', async () => {
-    delete process.env.ADMIN_API_KEY;
-    delete process.env.ALLOW_DEV_SYNC;
-    const disabledRes = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
-    assert.equal(disabledRes.status, 401);
-    assert.equal(((await disabledRes.json()) as { code?: string }).code, 'SYNC_DISABLED');
+    const prevKey = process.env.ADMIN_API_KEY;
+    const prevAllow = process.env.ALLOW_DEV_SYNC;
+    try {
+      delete process.env.ADMIN_API_KEY;
+      delete process.env.ALLOW_DEV_SYNC;
+      const disabledRes = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
+      assert.equal(disabledRes.status, 401);
+      assert.equal(((await disabledRes.json()) as { code?: string }).code, 'SYNC_DISABLED');
 
-    process.env.ADMIN_API_KEY = 'unit-test-secret-key';
-    const missingKeyRes = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
-    assert.equal(missingKeyRes.status, 401);
-    assert.equal(((await missingKeyRes.json()) as { code?: string }).code, 'ADMIN_KEY_REQUIRED');
+      process.env.ADMIN_API_KEY = 'unit-test-secret-key';
+      const missingKeyRes = await fetch(`${base}/api/cities/delhi/sync`, { method: 'POST' });
+      assert.equal(missingKeyRes.status, 401);
+      assert.equal(((await missingKeyRes.json()) as { code?: string }).code, 'ADMIN_KEY_REQUIRED');
 
-    const wrongKeyRes = await fetch(`${base}/api/cities/delhi/sync`, {
-      method: 'POST',
-      headers: { 'x-admin-key': 'wrong-key' },
-    });
-    assert.equal(wrongKeyRes.status, 401);
-    assert.equal(((await wrongKeyRes.json()) as { code?: string }).code, 'INVALID_ADMIN_KEY');
+      const wrongKeyRes = await fetch(`${base}/api/cities/delhi/sync`, {
+        method: 'POST',
+        headers: { 'x-admin-key': 'wrong-key' },
+      });
+      assert.equal(wrongKeyRes.status, 401);
+      assert.equal(((await wrongKeyRes.json()) as { code?: string }).code, 'INVALID_ADMIN_KEY');
 
-    // timingSafeEqualStrings helper check
-    assert.equal(timingSafeEqualStrings('abc123', 'abc123'), true);
-    assert.equal(timingSafeEqualStrings('abc123', 'abc124'), false);
-    assert.equal(timingSafeEqualStrings('short', 'much-longer-string'), false);
-    delete process.env.ADMIN_API_KEY;
+      // timingSafeEqualStrings helper check
+      assert.equal(timingSafeEqualStrings('abc123', 'abc123'), true);
+      assert.equal(timingSafeEqualStrings('abc123', 'abc124'), false);
+      assert.equal(timingSafeEqualStrings('short', 'much-longer-string'), false);
+    } finally {
+      if (prevKey === undefined) delete process.env.ADMIN_API_KEY;
+      else process.env.ADMIN_API_KEY = prevKey;
+      if (prevAllow === undefined) delete process.env.ALLOW_DEV_SYNC;
+      else process.env.ALLOW_DEV_SYNC = prevAllow;
+    }
   });
 
   test('supplemental catalog feeds and classifyFeedHealth detect frozen upstream feeds as DELAYED', () => {
@@ -439,6 +447,14 @@ describe('HTTP API endpoints & security', () => {
     );
     assert.equal(staleStatus.status, 'DELAYED');
     assert.ok((staleStatus.effectiveFixAgeSec || 0) >= 8 * 86400);
+
+    const isoOnlyStale = classifyFeedHealth(
+      { ok: true, vehicles: 50, generated_iso: new Date((now - 600) * 1000).toISOString() },
+      now,
+      180
+    );
+    assert.equal(isoOnlyStale.status, 'DELAYED');
+    assert.ok((isoOnlyStale.effectiveFixAgeSec || 0) >= 600);
 
     const liveStatus = classifyFeedHealth(
       { ok: true, vehicles: 65, feed_time: now - 10, newest_fix: now - 45 },
@@ -457,6 +473,13 @@ describe('HTTP API endpoints & security', () => {
           { id: 'rjrtc', name: 'RSRTC', state: 'Rajasthan', modes: ['bus'], path: 'rajasthan/rsrtc/bus.zip' },
           { id: 'osrtc', name: 'OSRTC', state: 'Odisha', modes: ['bus'], bytes: null, realtime: { vehicle_positions: 'https://maps.reclaim.city/osrtc/rt/vehicle_positions.pb' } },
           { id: 'pune', name: 'Pune (PMPML)', state: 'Maharashtra', modes: ['bus'], path: 'maharashtra/pune/bus.zip' },
+          {
+            id: 'spoof',
+            name: 'Spoofed Host',
+            state: 'Test',
+            modes: ['bus'],
+            realtime: { vehicle_positions: 'https://evil.example/maps.reclaim.city/x/vehicle_positions.pb' },
+          },
         ],
       },
       'https://example.com/feeds.json',
@@ -471,11 +494,22 @@ describe('HTTP API endpoints & security', () => {
     const pune = parsed.coveredBusFeeds.find((f) => f.id === 'pune')!;
     assert.equal(pune.hasLiveFeed, true);
     assert.ok(pune.note?.includes('DELAYED'));
+    const spoof = parsed.coveredBusFeeds.find((f) => f.id === 'spoof')!;
+    assert.equal(spoof.vehiclesInfoUrl, undefined);
+  });
+
+  test('isSafePublicHttpUrl blocks IPv4-mapped IPv6 and CGNAT addresses', () => {
+    assert.equal(isSafePublicHttpUrl('http://[::ffff:127.0.0.1]/secret'), false);
+    assert.equal(isSafePublicHttpUrl('http://[::ffff:169.254.169.254]/latest/meta-data/'), false);
+    assert.equal(isSafePublicHttpUrl('http://[::]/admin'), false);
+    assert.equal(isSafePublicHttpUrl('http://100.64.0.1/internal'), false);
   });
 
   test('route/stop/nearby/viewport endpoints validate input and return real data', async () => {
     assert.equal((await fetch(`${base}/api/cities/bad$id/routes`)).status, 400);
     assert.equal((await fetch(`${base}/api/cities/testcity/viewport?minLat=99&minLng=0&maxLat=10&maxLng=10`)).status, 400);
+    assert.equal((await fetch(`${base}/api/cities/testcity/viewport?minLat=&minLng=&maxLat=&maxLng=`)).status, 400);
+    assert.equal((await fetch(`${base}/api/cities/testcity/live?minLat=&minLng=&maxLat=&maxLng=`)).status, 400);
 
     const routesRes = await fetch(`${base}/api/cities/testcity/routes?q=101`);
     assert.equal(routesRes.status, 200);

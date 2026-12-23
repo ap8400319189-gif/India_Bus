@@ -176,6 +176,7 @@ export function IndiaBusMap({
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layersGroupRef = useRef<L.LayerGroup | null>(null);
+  const lastFitJourneyIdRef = useRef<string | null>(null);
   const [currentZoom, setCurrentZoom] = useState<number>(zoom);
 
   const onSelectStopRef = useRef(onSelectStop);
@@ -236,9 +237,14 @@ export function IndiaBusMap({
     }
 
     // Emit initial viewport once laid out
-    window.setTimeout(emitViewport, 120);
+    let disposed = false;
+    const initTimer = window.setTimeout(() => {
+      if (!disposed) emitViewport();
+    }, 120);
 
     return () => {
+      disposed = true;
+      window.clearTimeout(initTimer);
       resizeObserver?.disconnect();
       map.off('moveend', emitViewport);
       map.off('zoomend', emitViewport);
@@ -372,9 +378,12 @@ export function IndiaBusMap({
         }
       });
 
-      if (boundsPoints.length >= 2) {
+      if (boundsPoints.length >= 2 && lastFitJourneyIdRef.current !== highlightedJourney.id) {
+        lastFitJourneyIdRef.current = highlightedJourney.id;
         map.fitBounds(boundsPoints, { padding: [45, 45] });
       }
+    } else {
+      lastFitJourneyIdRef.current = null;
     }
 
     // 3. Bus stops (clustered automatically when dense at low zoom)
@@ -414,8 +423,8 @@ export function IndiaBusMap({
 
     // 4. Verified GTFS-Realtime vehicle observations (never synthetic)
     if (showLiveVehicles && liveVehicles.length > 0) {
-      // Render cluster circles at wide zoom for huge fleets (e.g., TGSRTC 6,000+ buses)
-      const useClusters = currentZoom < 12 && liveVehicles.length > 120;
+      // Render cluster circles at wide zoom for dense fleets (matches clusterPoints threshold)
+      const useClusters = currentZoom < 12 && liveVehicles.length > 60;
       const groups = useClusters
         ? clusterPoints(liveVehicles, currentZoom, 12)
         : liveVehicles.map((v) => ({ lat: v.lat, lng: v.lng, count: 1, items: [v] }));

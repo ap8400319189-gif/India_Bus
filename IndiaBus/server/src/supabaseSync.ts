@@ -136,39 +136,76 @@ export async function syncRealtimeToSupabase(
 
   const feedTsIso = new Date(feedTimestampSec * 1000).toISOString();
 
-  // Guarantee FK target exists even if static sync has not run yet
-  await upsertRows(
-    'feed_metadata',
-    [
+  // Guarantee FK target exists without clobbering existing static metadata (name/state/urls)
+  const rtStatus = vehicles.some((v) => !v.isStale)
+    ? 'live'
+    : vehicles.length > 0
+    ? 'delayed'
+    : 'unavailable';
+  const env = getSupabaseEnv();
+  const stubRes = await fetch(`${env.url}/rest/v1/feed_metadata?on_conflict=id`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: env.serviceKey,
+      Authorization: `Bearer ${env.serviceKey}`,
+      Prefer: 'resolution=ignore-duplicates,return=minimal',
+    },
+    body: JSON.stringify([
       {
         id: feedId,
         name: feedId,
         state: 'India',
         has_live_feed: true,
+        last_status: rtStatus,
+      },
+    ]),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!stubRes.ok) {
+    throw new Error(`Supabase feed_metadata stub insert failed (HTTP ${stubRes.status})`);
+  }
+  const patchRes = await fetch(
+    `${env.url}/rest/v1/feed_metadata?id=eq.${encodeURIComponent(feedId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: env.serviceKey,
+        Authorization: `Bearer ${env.serviceKey}`,
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        has_live_feed: true,
         last_rt_feed_at: feedTsIso,
         last_rt_vehicle_count: vehicles.length,
-        last_status: vehicles.some((v) => !v.isStale)
-          ? 'live'
-          : vehicles.length > 0
-          ? 'delayed'
-          : 'unavailable',
+        last_status: rtStatus,
         updated_at: new Date().toISOString(),
-      },
-    ],
-    'id'
+      }),
+      signal: AbortSignal.timeout(15000),
+    }
   );
+  if (!patchRes.ok) {
+    throw new Error(`Supabase feed_metadata RT patch failed (HTTP ${patchRes.status})`);
+  }
 
   if (vehicles.length > 0) {
-    await upsertRows(
-      'buses',
-      vehicles.map((v) => ({
+    const seenRegs = new Set<string>();
+    const busRows = vehicles.map((v) => {
+      let regNo: string | null = v.licensePlate ? `${feedId}:${v.licensePlate}` : null;
+      if (regNo && seenRegs.has(regNo)) {
+        regNo = null;
+      } else if (regNo) {
+        seenRegs.add(regNo);
+      }
+      return {
         id: `${feedId}:${v.vehicleId}`,
-        registration_no: v.licensePlate ? `${feedId}:${v.licensePlate}` : null,
+        registration_no: regNo,
         route_id: null,
         status: v.isStale ? 'unknown' : 'active',
-      })),
-      'id'
-    );
+      };
+    });
+    await upsertRows('buses', busRows, 'id');
 
     await upsertRows(
       'live_locations',
@@ -195,31 +232,37 @@ export async function syncRealtimeToSupabase(
   }
 
   if (tripUpdates.length > 0) {
+    const dedupedTu = new Map<string, DecodedTripUpdate>();
+    for (const tu of tripUpdates) {
+      if (tu.tripId) dedupedTu.set(tu.tripId, tu);
+    }
     await upsertRows(
       'trip_updates',
-      tripUpdates
-        .filter((tu) => Boolean(tu.tripId))
-        .map((tu) => ({
-          id: `${feedId}:${tu.tripId}`,
-          feed_id: feedId,
-          trip_id: tu.tripId!,
-          route_id: tu.routeId || null,
-          vehicle_id: tu.vehicleId || null,
-          start_date: tu.startDate || null,
-          schedule_relationship: tu.scheduleRelationship || 'SCHEDULED',
-          delay_sec: tu.delaySec ?? null,
-          stop_time_updates: tu.stopTimeUpdates,
-          feed_timestamp: feedTsIso,
-          updated_at: new Date().toISOString(),
-        })),
+      Array.from(dedupedTu.values()).map((tu) => ({
+        id: `${feedId}:${tu.tripId}`,
+        feed_id: feedId,
+        trip_id: tu.tripId!,
+        route_id: tu.routeId || null,
+        vehicle_id: tu.vehicleId || null,
+        start_date: tu.startDate || null,
+        schedule_relationship: tu.scheduleRelationship || 'SCHEDULED',
+        delay_sec: tu.delaySec ?? null,
+        stop_time_updates: tu.stopTimeUpdates,
+        feed_timestamp: feedTsIso,
+        updated_at: new Date().toISOString(),
+      })),
       'id'
     );
   }
 
   if (alerts.length > 0) {
+    const dedupedAlerts = new Map<string, DecodedServiceAlert>();
+    for (const a of alerts) {
+      if (a.id) dedupedAlerts.set(a.id, a);
+    }
     await upsertRows(
       'service_alerts',
-      alerts.map((a) => ({
+      Array.from(dedupedAlerts.values()).map((a) => ({
         id: `${feedId}:${a.id}`,
         feed_id: feedId,
         alert_id: a.id,

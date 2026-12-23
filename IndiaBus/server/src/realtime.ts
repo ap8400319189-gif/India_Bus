@@ -12,6 +12,7 @@ import {
   isValidCoord,
   readResponseBytesWithLimit,
   redactSecrets,
+  safeFetch,
 } from './config.js';
 
 export type TrackingStatus = 'LIVE' | 'DELAYED' | 'SCHEDULED' | 'UNAVAILABLE';
@@ -415,7 +416,7 @@ async function resolveRealtimeTargets(cityId: string): Promise<RealtimeTargets |
   const lower = cityId.toLowerCase();
 
   // Official Delhi OTD / Transport Stack credentials take priority when configured
-  if (lower === 'delhi' || lower.includes('delhi')) {
+  if (lower === 'delhi') {
     const otdUrl = process.env.DELHI_OTD_RT_URL?.trim();
     const otdKey = process.env.DELHI_OTD_API_KEY?.trim();
     const keyParam = process.env.DELHI_OTD_KEY_PARAM?.trim() || 'key';
@@ -469,7 +470,7 @@ async function resolveRealtimeTargets(cityId: string): Promise<RealtimeTargets |
     }
   }
 
-  // Public GTFS-Realtime feeds listed in the verified India_GTFS catalog (all 11 live bus feeds)
+  // Public GTFS-Realtime feeds listed in the verified India_GTFS catalog (all live bus feeds)
   const catalog = await getBusFeedCatalog().catch(() => null);
   const entry = catalog?.coveredBusFeeds.find((f) => f.id === cityId);
   if (entry?.hasLiveFeed && entry.liveFeedUrl && isSafePublicHttpUrl(entry.liveFeedUrl)) {
@@ -506,7 +507,7 @@ async function fetchVehiclesInfo(
   const cached = vehiclesInfoCache.get(cityId);
   if (cached && Date.now() < cached.expiresAtMs) return cached.data;
   try {
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
       signal: AbortSignal.timeout(6000),
     });
@@ -680,7 +681,7 @@ export async function getTripUpdates(cityId: string): Promise<TripUpdatesRespons
     }
 
     try {
-      const res = await fetch(target.tripUpdatesUrl, {
+      const res = await safeFetch(target.tripUpdatesUrl, {
         headers: { 'User-Agent': USER_AGENT, ...(target.headers || {}) },
         signal: AbortSignal.timeout(getFetchTimeoutMs()),
       });
@@ -756,7 +757,7 @@ export async function getServiceAlerts(cityId: string): Promise<ServiceAlertsRes
     }
 
     try {
-      const res = await fetch(target.serviceAlertsUrl, {
+      const res = await safeFetch(target.serviceAlertsUrl, {
         headers: { 'User-Agent': USER_AGENT, ...(target.headers || {}) },
         signal: AbortSignal.timeout(getFetchTimeoutMs()),
       });
@@ -835,7 +836,7 @@ export async function getLiveVehicles(
       try {
         // Fetch VehiclePositions, TripUpdates, and optional vehicles_info concurrently
         const [vpRes, tuResp, infoMap] = await Promise.all([
-          fetch(target.vehiclePositionsUrl, {
+          safeFetch(target.vehiclePositionsUrl, {
             headers: { 'User-Agent': USER_AGENT, ...(target.headers || {}) },
             signal: AbortSignal.timeout(getFetchTimeoutMs()),
           }),
@@ -932,7 +933,11 @@ export function classifyFeedHealth(
 ): { status: TrackingStatus; effectiveFixAgeSec: number | null; ok: boolean; vehicles: number | null } {
   const vehicles = typeof json.vehicles === 'number' ? json.vehicles : null;
   const reportedFixAge = typeof json.newest_fix_age_s === 'number' ? json.newest_fix_age_s : null;
-  const feedTime = toUnixSec(json.feed_time) ?? toUnixSec(json.generated);
+  const parsedGenIso =
+    typeof json.generated_iso === 'string' && Number.isFinite(Date.parse(json.generated_iso))
+      ? Math.floor(Date.parse(json.generated_iso) / 1000)
+      : null;
+  const feedTime = toUnixSec(json.feed_time) ?? toUnixSec(json.generated) ?? parsedGenIso;
   const newestFixTs = toUnixSec(json.newest_fix);
   const ok = Boolean(json.ok);
 
@@ -988,7 +993,7 @@ export async function getLiveFeedStatuses(): Promise<LiveFeedHealthSummary[]> {
       }
 
       try {
-        const res = await fetch(entry.statusUrl, {
+        const res = await safeFetch(entry.statusUrl, {
           headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
           signal: AbortSignal.timeout(8000),
         });

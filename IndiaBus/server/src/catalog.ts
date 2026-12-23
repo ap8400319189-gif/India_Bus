@@ -6,6 +6,7 @@ import {
   getFetchTimeoutMs,
   isSafePublicHttpUrl,
   readResponseBytesWithLimit,
+  safeFetch,
 } from './config.js';
 
 export interface BusFeedCatalogEntry {
@@ -192,10 +193,21 @@ export function parseCatalogPayload(
       ? asOptionalString(rtObj.service_alerts) || asOptionalString(rtObj.alerts)
       : undefined;
     const statusUrl = (rtObj ? asOptionalString(rtObj.status) : undefined) || supplement?.status;
-    const vehiclesInfoUrl =
-      liveFeedUrl && liveFeedUrl.includes('maps.reclaim.city/') && liveFeedUrl.endsWith('/vehicle_positions.pb')
-        ? liveFeedUrl.replace(/\/vehicle_positions\.pb$/, '/vehicles_info.json')
-        : undefined;
+    let vehiclesInfoUrl: string | undefined;
+    if (liveFeedUrl && isSafePublicHttpUrl(liveFeedUrl)) {
+      try {
+        const parsedLive = new URL(liveFeedUrl);
+        if (
+          parsedLive.hostname.toLowerCase() === 'maps.reclaim.city' &&
+          parsedLive.pathname.endsWith('/vehicle_positions.pb')
+        ) {
+          parsedLive.pathname = parsedLive.pathname.replace(/\/vehicle_positions\.pb$/, '/vehicles_info.json');
+          vehiclesInfoUrl = parsedLive.toString();
+        }
+      } catch {
+        vehiclesInfoUrl = undefined;
+      }
+    }
 
     if (serviceAlertsUrl && isSafePublicHttpUrl(serviceAlertsUrl)) {
       alertFeeds.push({
@@ -351,7 +363,7 @@ export async function getBusFeedCatalog(forceRefresh = false): Promise<CatalogRe
       if (!isSafePublicHttpUrl(catalogUrl)) {
         throw new Error('Configured INDIA_GTFS_CATALOG_URL is not a safe public HTTP(S) URL');
       }
-      const res = await fetch(catalogUrl, {
+      const res = await safeFetch(catalogUrl, {
         headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
         signal: AbortSignal.timeout(getFetchTimeoutMs()),
       });

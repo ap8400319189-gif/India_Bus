@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from './context/ThemeContext';
 import { IndiaBusMap } from './components/IndiaBusMap';
-import { LiveMapPage } from './components/LiveMapPage';
+import { CITY_CENTERS, LiveMapPage } from './components/LiveMapPage';
 import { StatusBadge, TrackingStatusPill, formatFreshness } from './components/StatusBadge';
 import { StopAutocomplete } from './components/StopAutocomplete';
 import { INITIAL_CITIES, INITIAL_DEMO_DATASET } from './data/initialData';
@@ -113,9 +113,10 @@ export default function App() {
 
   const [trackerTarget, setTrackerTarget] = useState<TrackerTarget>({ routeId: 'demo-k101' });
   const [planPreset, setPlanPreset] = useState<PlanPreset>({ fromId: 'knp-central', toId: 'knp-iit' });
+  const defaultFocus = CITY_CENTERS[defaultLiveFeed] || { center: [22.5937, 78.9629] as LatLngTuple, zoom: 5 };
   const [liveMapFocus, setLiveMapFocus] = useState<LiveMapFocus>({
-    center: [28.6139, 77.209],
-    zoom: 11,
+    center: defaultFocus.center,
+    zoom: defaultFocus.zoom,
     cityId: defaultLiveFeed,
   });
 
@@ -175,7 +176,13 @@ export default function App() {
       ? catalog.coveredBusFeeds.filter((f) => f.hasLiveFeed).length
       : cities.filter((c) => c.hasLiveFeed).length;
     const staticFeedCount = catalog ? catalog.coveredBusFeeds.length : cities.length;
-    const activeFeedVehiclesTotal = liveStatuses.reduce((sum, f) => sum + (f.vehicles || 0), 0);
+    const activeLiveFeedVehiclesTotal = liveStatuses
+      .filter((f) => f.trackingStatus === 'LIVE')
+      .reduce((sum, f) => sum + (f.vehicles || 0), 0);
+    const delayedFeedVehiclesTotal = liveStatuses
+      .filter((f) => f.trackingStatus === 'DELAYED')
+      .reduce((sum, f) => sum + (f.vehicles || 0), 0);
+    const homeLiveCount = homeLiveVehicles.filter((v) => v.trackingStatus === 'LIVE').length;
     return {
       supportedCities: staticFeedCount,
       liveFeeds: liveFeedCount,
@@ -186,7 +193,8 @@ export default function App() {
       ).size,
       routesCount: dataset.routes.length,
       stopsCount: dataset.stops.length,
-      liveVehicles: activeFeedVehiclesTotal > 0 ? activeFeedVehiclesTotal : homeLiveVehicles.length,
+      liveVehicles: activeLiveFeedVehiclesTotal > 0 ? activeLiveFeedVehiclesTotal : homeLiveCount,
+      delayedVehicles: delayedFeedVehiclesTotal,
       homeSampleVehicles: homeLiveVehicles.length,
     };
   }, [catalog, cities, dataset, liveStatuses, homeLiveVehicles]);
@@ -198,9 +206,10 @@ export default function App() {
   }, []);
 
   const openCityOnMap = useCallback((cityId: string, center?: LatLngTuple, zoom?: number) => {
+    const preset = CITY_CENTERS[cityId];
     setLiveMapFocus({
-      center: center || [28.6139, 77.209],
-      zoom: zoom || 11,
+      center: center || preset?.center || [22.5937, 78.9629],
+      zoom: zoom || preset?.zoom || 5,
       cityId,
     });
     setActiveTab('live');
@@ -356,6 +365,7 @@ export default function App() {
             cities={cities}
             dataset={dataset}
             catalog={catalog}
+            liveStatuses={liveStatuses}
             backendError={backendError}
             initialFocus={liveMapFocus}
             sessionAdminKey={sessionAdminKey}
@@ -376,6 +386,7 @@ export default function App() {
             cities={cities}
             dataset={dataset}
             catalog={catalog}
+            liveStatuses={liveStatuses}
             onOpenTracker={openTracker}
           />
         )}
@@ -484,6 +495,7 @@ function HomePage({
     routesCount: number;
     stopsCount: number;
     liveVehicles: number;
+    delayedVehicles: number;
     homeSampleVehicles: number;
   };
   cities: CityRecord[];
@@ -524,6 +536,10 @@ function HomePage({
   };
 
   const featuredLiveFeeds = liveStatuses.filter((f) => f.ok && (f.vehicles || 0) > 0).slice(0, 6);
+  const previewCenter: LatLngTuple =
+    liveVehicles.length > 0
+      ? CITY_CENTERS[defaultLiveFeed]?.center || [liveVehicles[0].lat, liveVehicles[0].lng]
+      : [26.49, 80.3];
 
   return (
     <div className="space-y-8">
@@ -632,10 +648,16 @@ function HomePage({
           { label: 'Transit Agencies', value: stats.operators, color: 'var(--text-primary)' },
           { label: 'Local Routes Loaded', value: stats.routesCount, color: 'var(--accent)', note: `${stats.stopsCount} stops` },
           {
-            label: 'Active Tracked Buses',
+            label: 'Active Live Buses',
             value: stats.liveVehicles.toLocaleString(),
             color: stats.liveVehicles > 0 ? 'var(--success)' : 'var(--text-secondary)',
-            note: backendError ? 'Backend offline' : stats.liveVehicles > 0 ? 'Verified GPS fixes' : 'Checking feeds…',
+            note: backendError
+              ? 'Backend offline'
+              : stats.liveVehicles > 0
+              ? stats.delayedVehicles > 0
+                ? `+${stats.delayedVehicles.toLocaleString()} delayed/stale`
+                : 'Fresh LIVE feeds only'
+              : 'Checking feeds…',
           },
         ].map((item) => (
           <div key={item.label} className="surface-card p-5 flex flex-col justify-between">
@@ -678,7 +700,7 @@ function HomePage({
         </div>
 
         <IndiaBusMap
-          center={liveVehicles.length > 0 ? [28.6139, 77.209] : [26.49, 80.3]}
+          center={previewCenter}
           zoom={11}
           heightClass="h-[420px]"
           dataset={dataset}
@@ -1041,14 +1063,17 @@ function BusRoutesPage({
   cities,
   dataset,
   catalog,
+  liveStatuses,
   onOpenTracker,
 }: {
   cities: CityRecord[];
   dataset: GtfsDataset;
   catalog: CatalogResponse | null;
+  liveStatuses: LiveFeedHealthSummary[];
   onOpenTracker: (routeId: string, feedId?: string) => void;
 }) {
   const [sourceMode, setSourceMode] = useState<'local' | string>('local');
+  const [localCityFilter, setLocalCityFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [originFilter, setOriginFilter] = useState<string>('');
   const [destFilter, setDestFilter] = useState<string>('');
@@ -1072,12 +1097,25 @@ function BusRoutesPage({
   const [err, setErr] = useState<string | null>(null);
 
   const syncedFeeds = catalog?.syncedFeeds || [];
+  const activeCatalogFeed = useMemo(
+    () => catalog?.coveredBusFeeds.find((f) => f.id === sourceMode),
+    [catalog, sourceMode]
+  );
+  const activeRtStatus = useMemo(
+    () => liveStatuses.find((s) => s.id === sourceMode),
+    [liveStatuses, sourceMode]
+  );
+  const localCities = useMemo(() => {
+    const ids = new Set(dataset.routes.map((r) => r.cityId));
+    return Array.from(ids);
+  }, [dataset.routes]);
 
   const localFiltered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const oq = originFilter.trim().toLowerCase();
     const dq = destFilter.trim().toLowerCase();
     return dataset.routes.filter((r) => {
+      if (localCityFilter !== 'all' && r.cityId !== localCityFilter) return false;
       if (
         q &&
         !r.route_short_name.toLowerCase().includes(q) &&
@@ -1091,10 +1129,15 @@ function BusRoutesPage({
       if (dq && !(r.destination || r.route_long_name).toLowerCase().includes(dq)) return false;
       return true;
     });
-  }, [dataset.routes, searchQuery, originFilter, destFilter]);
+  }, [dataset.routes, localCityFilter, searchQuery, originFilter, destFilter]);
 
   useEffect(() => {
-    if (sourceMode === 'local') return;
+    if (sourceMode === 'local') {
+      setErr(null);
+      setBackendRoutes([]);
+      setBackendTotal(0);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setErr(null);
@@ -1138,7 +1181,10 @@ function BusRoutesPage({
         <select
           aria-label="Select route dataset"
           value={sourceMode}
-          onChange={(e) => setSourceMode(e.target.value)}
+          onChange={(e) => {
+            setSourceMode(e.target.value);
+            setLocalCityFilter('all');
+          }}
           className="ui-input px-3.5 py-2 text-sm font-semibold cursor-pointer"
         >
           <option value="local">Local Browser Dataset ({dataset.routes.length} routes)</option>
@@ -1156,6 +1202,21 @@ function BusRoutesPage({
                 </option>
               ))}
         </select>
+        {sourceMode === 'local' && localCities.length > 1 && (
+          <select
+            aria-label="Filter local routes by city"
+            value={localCityFilter}
+            onChange={(e) => setLocalCityFilter(e.target.value)}
+            className="ui-input px-3.5 py-2 text-sm font-semibold cursor-pointer"
+          >
+            <option value="all">All Local Cities ({localCities.length})</option>
+            {localCities.map((cid) => (
+              <option key={cid} value={cid}>
+                {cities.find((c) => c.id === cid)?.name || cid}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           aria-label="Search route number or name"
           type="text"
@@ -1253,7 +1314,13 @@ function BusRoutesPage({
                     >
                       {rt.route_short_name}
                     </span>
-                    <TrackingStatusPill status="SCHEDULED" />
+                    <TrackingStatusPill
+                      status={
+                        activeCatalogFeed?.hasLiveFeed
+                          ? activeRtStatus?.trackingStatus || 'SCHEDULED'
+                          : 'SCHEDULED'
+                      }
+                    />
                   </div>
                   <h3 className="text-base font-bold mt-3" style={{ color: 'var(--text-primary)' }}>
                     {rt.route_long_name}
@@ -1274,7 +1341,7 @@ function BusRoutesPage({
                   onClick={() => onOpenTracker(rt.route_id, sourceMode)}
                   className="ui-btn-primary w-full py-2 text-xs"
                 >
-                  Track Live &amp; Timetable
+                  {activeCatalogFeed?.hasLiveFeed ? 'Track Live & Timetable' : 'View Stops & Timetable'}
                 </button>
               </div>
             ))}
@@ -1695,7 +1762,7 @@ function CitiesRegistryPage({
                     <TrackingStatusPill
                       status={
                         f.hasLiveFeed
-                          ? rt?.trackingStatus || 'LIVE'
+                          ? rt?.trackingStatus || 'UNAVAILABLE'
                           : f.hasStaticFeed
                           ? 'SCHEDULED'
                           : 'UNAVAILABLE'
@@ -1716,7 +1783,13 @@ function CitiesRegistryPage({
                       {f.routesCount !== null ? `${f.routesCount.toLocaleString()} routes` : 'No static zip'}
                       {f.stopsCount !== null ? ` • ${f.stopsCount.toLocaleString()} stops` : ''}
                       {rt?.vehicles !== null && rt?.vehicles !== undefined
-                        ? ` • ${rt.vehicles.toLocaleString()} live buses`
+                        ? ` • ${rt.vehicles.toLocaleString()} ${
+                            rt.trackingStatus === 'LIVE'
+                              ? 'live buses'
+                              : rt.trackingStatus === 'DELAYED'
+                              ? 'delayed/stale buses'
+                              : 'vehicles'
+                          }`
                         : ''}
                     </div>
                     {f.isMixedMode && (
@@ -1849,9 +1922,11 @@ function IndividualTrackerPage({
 
   useEffect(() => {
     setSelectedTripIdx(0);
+    setBackendDetail(null);
+    setBackendLive([]);
     if (!target.feedId) {
-      setBackendDetail(null);
-      setBackendLive([]);
+      setLoading(false);
+      setErr(null);
       return;
     }
     let cancelled = false;
@@ -1926,6 +2001,7 @@ function IndividualTrackerPage({
 
     const r = backendDetail.route;
     const activeTrip = backendDetail.trips[selectedTripIdx] || backendDetail.trips[0];
+    const hasFreshLive = backendLive.some((v) => v.trackingStatus === 'LIVE');
     const mapRoute: GtfsRoute = {
       route_id: r.route_id,
       route_short_name: r.route_short_name,
@@ -1934,7 +2010,7 @@ function IndividualTrackerPage({
       route_color: r.route_color,
       cityId: backendDetail.feedId,
       operator: r.operator,
-      status: backendLive.length > 0 ? DATA_STATUS.LIVE : DATA_STATUS.SCHEDULED,
+      status: hasFreshLive ? DATA_STATUS.LIVE : backendLive.length > 0 ? DATA_STATUS.DELAYED : DATA_STATUS.SCHEDULED,
       verificationStatus: 'UNVERIFIED',
       origin: r.origin,
       destination: r.destination,
@@ -1944,7 +2020,9 @@ function IndividualTrackerPage({
     };
     const centerPt: LatLngTuple =
       r.shapeCoords[0] ||
-      (backendLive[0] ? [backendLive[0].lat, backendLive[0].lng] : [28.6139, 77.209]);
+      (backendLive[0]
+        ? [backendLive[0].lat, backendLive[0].lng]
+        : CITY_CENTERS[backendDetail.feedId]?.center || [22.5937, 78.9629]);
 
     return (
       <div className="space-y-6">
@@ -1953,7 +2031,7 @@ function IndividualTrackerPage({
             <ArrowLeft className="w-4 h-4" /> Back to Routes
           </button>
           <TrackingStatusPill
-            status={backendLive.some((v) => v.trackingStatus === 'LIVE') ? 'LIVE' : backendLive.length > 0 ? 'DELAYED' : 'SCHEDULED'}
+            status={hasFreshLive ? 'LIVE' : backendLive.length > 0 ? 'DELAYED' : 'SCHEDULED'}
           />
         </div>
 
@@ -1981,9 +2059,14 @@ function IndividualTrackerPage({
           <div className="surface-muted px-4 py-3 text-xs space-y-1">
             {backendLive.length > 0 ? (
               <>
-                <div className="font-bold flex items-center gap-1.5" style={{ color: 'var(--success)' }}>
-                  <Radio className="w-3.5 h-3.5 animate-pulse" />
-                  <span>{backendLive.length} Active Live Vehicle{backendLive.length === 1 ? '' : 's'} on Route</span>
+                <div
+                  className="font-bold flex items-center gap-1.5"
+                  style={{ color: hasFreshLive ? 'var(--success)' : 'var(--warning)' }}
+                >
+                  <Radio className={`w-3.5 h-3.5 ${hasFreshLive ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {backendLive.length} {hasFreshLive ? 'Tracked' : 'Delayed'} Vehicle{backendLive.length === 1 ? '' : 's'} on Route
+                  </span>
                 </div>
                 <div style={{ color: 'var(--text-secondary)' }}>
                   Freshest fix: {formatFreshness(Math.min(...backendLive.map((v) => v.freshnessSec)))}

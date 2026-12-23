@@ -88,11 +88,14 @@ const PRIVATE_HOST_PATTERNS = [
   /^localhost$/i,
   /^127\./,
   /^10\./,
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
   /^192\.168\./,
   /^169\.254\./,
   /^0\./,
   /^172\.(1[6-9]|2\d|3[01])\./,
+  /^\[?::\]?$/,
   /^\[?::1\]?$/,
+  /^\[?::ffff:/i,
   /^\[?fc/i,
   /^\[?fd/i,
   /^\[?fe80/i,
@@ -100,17 +103,65 @@ const PRIVATE_HOST_PATTERNS = [
   /\.internal$/i,
 ];
 
+function isBlockedIpv4HexOrDotted(host: string): boolean {
+  // Node's URL parser normalizes IPv4-mapped IPv6 like [::ffff:127.0.0.1] to [::ffff:7f00:1]
+  const clean = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!clean.startsWith('::ffff:')) return false;
+  const rest = clean.slice('::ffff:'.length);
+  const dotted = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(rest);
+  if (dotted) {
+    return PRIVATE_HOST_PATTERNS.some((re) => re.test(rest));
+  }
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+  if (hex) {
+    const hi = parseInt(hex[1], 16);
+    const lo = parseInt(hex[2], 16);
+    const ip = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+    return PRIVATE_HOST_PATTERNS.some((re) => re.test(ip));
+  }
+  return true;
+}
+
 export function isSafePublicHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
     const host = parsed.hostname.toLowerCase();
     if (!host) return false;
+    if (isBlockedIpv4HexOrDotted(host)) return false;
     if (PRIVATE_HOST_PATTERNS.some((re) => re.test(host))) return false;
     return true;
   } catch {
     return false;
   }
+}
+
+export async function safeFetch(
+  url: string,
+  init: RequestInit = {},
+  maxRedirects = 3
+): Promise<Response> {
+  let current = url;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    if (!isSafePublicHttpUrl(current)) {
+      throw new Error('Blocked unsafe upstream URL');
+    }
+    const res = await fetch(current, {
+      ...init,
+      redirect: 'manual',
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location || hop === maxRedirects) {
+        throw new Error(`Upstream redirect rejected (HTTP ${res.status})`);
+      }
+      await res.body?.cancel().catch(() => undefined);
+      current = new URL(location, current).toString();
+      continue;
+    }
+    return res;
+  }
+  throw new Error('Too many redirects');
 }
 
 export function redactSecrets(input: string, secrets: (string | undefined)[]): string {

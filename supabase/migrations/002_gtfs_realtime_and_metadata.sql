@@ -172,7 +172,7 @@ do $$ declare t text; begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     if not exists (
       select 1 from pg_publication_tables
-      where pubname = 'supabase_realtime' and tablename = 'service_alerts'
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'service_alerts'
     ) then
       alter publication supabase_realtime add table service_alerts;
     end if;

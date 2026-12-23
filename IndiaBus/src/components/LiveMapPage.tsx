@@ -28,6 +28,7 @@ import {
   type Bbox,
   type CatalogBusFeed,
   type CatalogResponse,
+  type LiveFeedHealthSummary,
   type LiveFeedPayload,
   type ServiceAlertItem,
 } from '../services/transitApi';
@@ -44,7 +45,7 @@ import type {
 } from '../types';
 import { DATA_STATUS } from '../types';
 
-const CITY_CENTERS: Record<string, { center: LatLngTuple; zoom: number }> = {
+export const CITY_CENTERS: Record<string, { center: LatLngTuple; zoom: number }> = {
   delhi: { center: [28.6139, 77.209], zoom: 11 },
   bengaluru: { center: [12.9716, 77.5946], zoom: 11 },
   mumbai: { center: [19.076, 72.8777], zoom: 11 },
@@ -69,6 +70,7 @@ export function LiveMapPage({
   cities,
   dataset,
   catalog,
+  liveStatuses = [],
   backendError,
   initialFocus,
   sessionAdminKey,
@@ -79,6 +81,7 @@ export function LiveMapPage({
   cities: CityRecord[];
   dataset: GtfsDataset;
   catalog: CatalogResponse | null;
+  liveStatuses?: LiveFeedHealthSummary[];
   backendError: string | null;
   initialFocus: LiveMapFocus;
   sessionAdminKey: string;
@@ -87,6 +90,8 @@ export function LiveMapPage({
   onFeedSynced: () => void;
 }) {
   const mapApiRef = useRef<L.Map | null>(null);
+  const liveReqIdRef = useRef<number>(0);
+  const vpReqIdRef = useRef<number>(0);
   const [selectedFeedId, setSelectedFeedId] = useState<string>(
     initialFocus.cityId && initialFocus.cityId !== 'all'
       ? initialFocus.cityId
@@ -128,25 +133,44 @@ export function LiveMapPage({
     () => catalogFeeds.find((f) => f.id === selectedFeedId),
     [catalogFeeds, selectedFeedId]
   );
+  const statusById = useMemo(() => new Map(liveStatuses.map((s) => [s.id, s])), [liveStatuses]);
 
   // Sync focus when user navigates here from Cities Registry / Home
   useEffect(() => {
     if (initialFocus.cityId && initialFocus.cityId !== 'all') {
-      setSelectedFeedId(initialFocus.cityId);
+      setSelectedFeedId((prev) => {
+        if (prev !== initialFocus.cityId) {
+          setLivePayload(null);
+          setAlerts([]);
+          setShowAlerts(false);
+          setSelectedVehicleId(null);
+          setSelectedRouteId(null);
+          setBackendStops([]);
+          setBackendRoutes([]);
+          setStaticNote(null);
+          setLiveError(null);
+        }
+        return initialFocus.cityId;
+      });
       setMapView({ center: initialFocus.center, zoom: initialFocus.zoom });
     } else if (initialFocus.center) {
       setMapView({ center: initialFocus.center, zoom: initialFocus.zoom });
     }
   }, [initialFocus]);
 
-  // Select center for feed switch
+  // Select center and clear prior feed state immediately to prevent stale cross-city markers
   const switchFeed = useCallback(
     (feedId: string) => {
+      liveReqIdRef.current += 1;
+      vpReqIdRef.current += 1;
       setSelectedFeedId(feedId);
       setSelectedVehicleId(null);
       setSelectedRouteId(null);
       setBackendStops([]);
       setBackendRoutes([]);
+      setLivePayload(null);
+      setAlerts([]);
+      setShowAlerts(false);
       setStaticNote(null);
       setLiveError(null);
       const preset = CITY_CENTERS[feedId];
@@ -198,23 +222,27 @@ export function LiveMapPage({
     [vehicles, selectedVehicleId]
   );
 
-  // Fetch live vehicles for active feed every 15s (or manually)
+  // Fetch live vehicles for active feed every 15s (guarded against stale out-of-order responses)
   const loadLive = useCallback(async () => {
     if (!selectedFeedId) return;
+    const reqId = ++liveReqIdRef.current;
+    const requestedFeed = selectedFeedId;
     setLiveLoading(true);
     try {
-      const payload = await fetchLiveBuses(selectedFeedId);
+      const payload = await fetchLiveBuses(requestedFeed);
+      if (reqId !== liveReqIdRef.current) return;
       setLivePayload(payload);
       setLiveError(payload.error || null);
-      // If we got live vehicles and haven't centered on this city yet, center softly if no preset
-      if (payload.vehicles.length > 0 && !CITY_CENTERS[selectedFeedId]) {
+      // Center softly on first live vehicle if no preset exists
+      if (payload.vehicles.length > 0 && !CITY_CENTERS[requestedFeed]) {
         const first = payload.vehicles[0];
         setMapView({ center: [first.lat, first.lng], zoom: 11 });
       }
     } catch (err) {
+      if (reqId !== liveReqIdRef.current) return;
       setLiveError(err instanceof Error ? err.message : 'Unable to reach IndiaBus backend.');
     } finally {
-      setLiveLoading(false);
+      if (reqId === liveReqIdRef.current) setLiveLoading(false);
     }
   }, [selectedFeedId]);
 
@@ -242,63 +270,83 @@ export function LiveMapPage({
     };
   }, [selectedFeedId]);
 
-  // Load static GTFS stops/routes from backend viewport if synced
-  const loadViewportStatic = useCallback(async () => {
-    if (!viewportBbox || !selectedFeedId) return;
-    try {
-      const data = await fetchViewportTransit(selectedFeedId, viewportBbox, {
-        limitStops: 500,
-        limitRoutes: 35,
-      });
-      setBackendStops(
-        data.stops.map((s) => ({
-          ...s,
-          cityId: selectedFeedId,
-        }))
-      );
-      setBackendRoutes(
-        data.routes.map((r) => ({
-          route_id: r.route_id,
-          route_short_name: r.route_short_name,
-          route_long_name: r.route_long_name,
-          route_type: r.route_type,
-          route_color: r.route_color,
-          cityId: selectedFeedId,
-          operator: r.operator,
-          status: activeFeed?.hasLiveFeed ? DATA_STATUS.LIVE : DATA_STATUS.SCHEDULED,
-          verificationStatus: 'UNVERIFIED',
-          origin: r.origin,
-          destination: r.destination,
-          distanceKm: r.distance_km,
-          durationMin: r.duration_min,
-          shapeCoords: r.shapeCoords,
-        }))
-      );
-      setStaticNote(
-        `Synced: ${data.totalRoutesInCity.toLocaleString()} routes, ${data.totalStopsInCity.toLocaleString()} stops`
-      );
-    } catch {
-      // Feed not synced on backend yet — fall back cleanly to local dataset for matching city
-      setBackendStops([]);
-      setBackendRoutes([]);
-      setStaticNote(null);
-    }
-  }, [viewportBbox, selectedFeedId, activeFeed?.hasLiveFeed]);
+  // Load static GTFS stops/routes from backend viewport only if feed is synced (prevents 404 noise)
+  const isFeedSynced = useMemo(
+    () => Boolean(catalog?.syncedFeeds?.some((s) => s.feedId === selectedFeedId)),
+    [catalog?.syncedFeeds, selectedFeedId]
+  );
+
+  const loadViewportStatic = useCallback(
+    async (force = false) => {
+      if (!viewportBbox || !selectedFeedId) return;
+      if (!force && !isFeedSynced) {
+        setBackendStops([]);
+        setBackendRoutes([]);
+        setStaticNote(null);
+        return;
+      }
+      const reqId = ++vpReqIdRef.current;
+      const requestedFeed = selectedFeedId;
+      try {
+        const data = await fetchViewportTransit(requestedFeed, viewportBbox, {
+          limitStops: 500,
+          limitRoutes: 35,
+        });
+        if (reqId !== vpReqIdRef.current) return;
+        setBackendStops(
+          data.stops.map((s) => ({
+            ...s,
+            cityId: requestedFeed,
+          }))
+        );
+        setBackendRoutes(
+          data.routes.map((r) => ({
+            route_id: r.route_id,
+            route_short_name: r.route_short_name,
+            route_long_name: r.route_long_name,
+            route_type: r.route_type,
+            route_color: r.route_color,
+            cityId: requestedFeed,
+            operator: r.operator,
+            status: activeFeed?.hasLiveFeed ? DATA_STATUS.LIVE : DATA_STATUS.SCHEDULED,
+            verificationStatus: 'UNVERIFIED',
+            origin: r.origin,
+            destination: r.destination,
+            distanceKm: r.distance_km,
+            durationMin: r.duration_min,
+            shapeCoords: r.shapeCoords,
+          }))
+        );
+        setStaticNote(
+          `Synced: ${data.totalRoutesInCity.toLocaleString()} routes, ${data.totalStopsInCity.toLocaleString()} stops`
+        );
+      } catch {
+        if (reqId !== vpReqIdRef.current) return;
+        // Feed not synced on backend yet — fall back cleanly to local dataset for matching city
+        setBackendStops([]);
+        setBackendRoutes([]);
+        setStaticNote(null);
+      }
+    },
+    [viewportBbox, selectedFeedId, isFeedSynced, activeFeed?.hasLiveFeed]
+  );
 
   useEffect(() => {
     void loadViewportStatic();
   }, [loadViewportStatic]);
 
   const handleSyncStatic = async () => {
+    const syncFeed = selectedFeedId;
     setSyncingStatic(true);
     setStaticNote('Downloading and indexing GTFS ZIP on backend…');
     try {
-      const res = await syncCityBusFeed(selectedFeedId, { adminKey: sessionAdminKey });
+      const res = await syncCityBusFeed(syncFeed, { adminKey: sessionAdminKey });
+      if (selectedFeedId !== syncFeed) return;
       setStaticNote(
         `Synced ${res.routesCount.toLocaleString()} routes & ${res.stopsCount.toLocaleString()} stops`
       );
       onFeedSynced();
-      await loadViewportStatic();
+      await loadViewportStatic(true);
       await loadLive();
     } catch (err) {
       setStaticNote(
@@ -492,14 +540,20 @@ export function LiveMapPage({
           >
             {catalogFeeds.length > 0 ? (
               <>
-                <optgroup label="Live GPS (GTFS-Realtime Verified)">
+                <optgroup label="GTFS-Realtime Endpoints">
                   {catalogFeeds
                     .filter((f) => f.hasLiveFeed)
-                    .map((f) => (
-                      <option key={f.id} value={f.id}>
-                        🟢 {f.name} — {f.state}
-                      </option>
-                    ))}
+                    .map((f) => {
+                      const st = statusById.get(f.id)?.trackingStatus;
+                      const prefix =
+                        st === 'LIVE' ? '🟢 ' : st === 'DELAYED' ? '🟡 ' : st === 'UNAVAILABLE' ? '⚪ ' : '';
+                      const tag = st ? `[${st}] ` : '';
+                      return (
+                        <option key={f.id} value={f.id}>
+                          {prefix}{tag}{f.name} — {f.state}
+                        </option>
+                      );
+                    })}
                 </optgroup>
                 <optgroup label="Schedule-Only Static GTFS">
                   {catalogFeeds
@@ -684,7 +738,11 @@ export function LiveMapPage({
               aria-label="Reset map view"
               title="Reset view"
               onClick={() => {
-                const preset = CITY_CENTERS[selectedFeedId] || { center: [22.5937, 78.9629] as LatLngTuple, zoom: 5 };
+                const preset =
+                  CITY_CENTERS[selectedFeedId] ||
+                  (vehicles[0]
+                    ? { center: [vehicles[0].lat, vehicles[0].lng] as LatLngTuple, zoom: 11 }
+                    : { center: [22.5937, 78.9629] as LatLngTuple, zoom: 5 });
                 setMapView(preset);
               }}
               className="w-9 h-9 ui-btn-icon flex items-center justify-center"

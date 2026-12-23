@@ -14,6 +14,7 @@ import {
   isSafePublicHttpUrl,
   isValidCoord,
   readResponseBytesWithLimit,
+  safeFetch,
 } from './config.js';
 
 export interface StoredStop {
@@ -162,10 +163,24 @@ function findZipEntryExact(zip: AdmZip, filename: string): AdmZip.IZipEntry | un
   return entries.sort((a, b) => a.entryName.length - b.entryName.length)[0];
 }
 
+const MAX_UNCOMPRESSED_CSV_BYTES = 250 * 1024 * 1024;
+
+function assertSafeEntrySize(entry: AdmZip.IZipEntry, filename: string): void {
+  const declared = entry.header?.size;
+  if (typeof declared === 'number' && declared > MAX_UNCOMPRESSED_CSV_BYTES) {
+    throw new Error(`GTFS entry "${filename}" exceeds maximum uncompressed size limit`);
+  }
+}
+
 function readZipCsvSync(zip: AdmZip, filename: string): Record<string, string>[] {
   const entry = findZipEntryExact(zip, filename);
   if (!entry) return [];
-  const text = entry.getData().toString('utf8');
+  assertSafeEntrySize(entry, filename);
+  const data = entry.getData();
+  if (data.byteLength > MAX_UNCOMPRESSED_CSV_BYTES) {
+    throw new Error(`GTFS entry "${filename}" exceeds maximum uncompressed size limit`);
+  }
+  const text = data.toString('utf8');
   return parseCsvSync(text, {
     columns: true,
     skip_empty_lines: true,
@@ -182,11 +197,16 @@ async function streamZipCsv(
 ): Promise<void> {
   const entry = findZipEntryExact(zip, filename);
   if (!entry) return;
+  assertSafeEntrySize(entry, filename);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'indiabus-csv-'));
   const safeBase = path.basename(filename).replace(/[^a-z0-9._-]/gi, '_');
   const tmpFile = path.join(tmpDir, safeBase);
   try {
     zip.extractEntryTo(entry, tmpDir, false, true, false, safeBase);
+    const stat = fs.statSync(tmpFile);
+    if (stat.size > MAX_UNCOMPRESSED_CSV_BYTES) {
+      throw new Error(`Extracted GTFS entry "${filename}" exceeds maximum uncompressed size limit`);
+    }
     const parser = createReadStream(tmpFile, { encoding: 'utf8' }).pipe(
       parseCsvStream({
         columns: true,
@@ -502,7 +522,7 @@ export async function syncBusFeed(
         let downloaded: Uint8Array | null = null;
         for (const u of urlsToTry) {
           try {
-            const res = await fetch(u, {
+            const res = await safeFetch(u, {
               headers: { 'User-Agent': USER_AGENT },
               signal: AbortSignal.timeout(Math.max(getFetchTimeoutMs(), 45000)),
             });
@@ -521,7 +541,9 @@ export async function syncBusFeed(
           );
         }
         buffer = Buffer.from(downloaded);
-        fs.writeFileSync(localZipPath, buffer);
+        const tmpZipPath = `${localZipPath}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmpZipPath, buffer);
+        fs.renameSync(tmpZipPath, localZipPath);
       }
 
       const cached = await parseGtfsZipBuffer(buffer, {
