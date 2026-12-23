@@ -32,7 +32,7 @@ import {
 import { useTheme } from './context/ThemeContext';
 import { IndiaBusMap } from './components/IndiaBusMap';
 import { CITY_CENTERS, LiveMapPage } from './components/LiveMapPage';
-import { BusSearch } from './components/BusSearch';
+import { BusSearch, todayInIst, type BusSearchPreset } from './components/BusSearch';
 import { StatusBadge, TrackingStatusPill, formatFreshness } from './components/StatusBadge';
 import { StopAutocomplete } from './components/StopAutocomplete';
 import { INITIAL_CITIES, INITIAL_DEMO_DATASET } from './data/initialData';
@@ -113,7 +113,8 @@ export default function App() {
   ]);
 
   const [trackerTarget, setTrackerTarget] = useState<TrackerTarget>({ routeId: 'demo-k101' });
-  const [planPreset, setPlanPreset] = useState<PlanPreset>({ fromId: 'knp-central', toId: 'knp-iit' });
+  const [planPreset] = useState<PlanPreset>({ fromId: 'knp-central', toId: 'knp-iit' });
+  const [busSearchPreset, setBusSearchPreset] = useState<BusSearchPreset | null>(null);
   const defaultFocus = CITY_CENTERS[defaultLiveFeed] || { center: [22.5937, 78.9629] as LatLngTuple, zoom: 5 };
   const [liveMapFocus, setLiveMapFocus] = useState<LiveMapFocus>({
     center: defaultFocus.center,
@@ -217,9 +218,9 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const handleHeroSearch = useCallback((fromId: string, toId: string) => {
-    setPlanPreset({ fromId, toId });
-    setActiveTab('plan');
+  const handleHeroSearch = useCallback((from: string, to: string, date: string) => {
+    setBusSearchPreset({ from, to, date, seq: Date.now() });
+    setActiveTab('search');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -376,7 +377,7 @@ export default function App() {
             onFeedSynced={() => void refreshBackendOverview()}
           />
         )}
-        {activeTab === 'search' && <BusSearch />}
+        {activeTab === 'search' && <BusSearch preset={busSearchPreset} />}
         {activeTab === 'plan' && (
           <PlanJourneyPage
             dataset={dataset}
@@ -507,35 +508,31 @@ function HomePage({
   liveVehicles: LiveVehicleObservation[];
   liveStatuses: LiveFeedHealthSummary[];
   backendError: string | null;
-  onSearchJourney: (fromId: string, toId: string) => void;
+  onSearchJourney: (from: string, to: string, date: string) => void;
   onOpenCityMap: (cityId: string, center?: LatLngTuple, zoom?: number) => void;
   onOpenTracker: (routeId: string, feedId?: string) => void;
   onNavigate: (tab: NavTabId) => void;
 }) {
-  const [fromId, setFromId] = useState<string>(dataset.stops[0]?.stop_id || '');
-  const [toId, setToId] = useState<string>(dataset.stops[3]?.stop_id || dataset.stops[1]?.stop_id || '');
+  const minDate = todayInIst();
+  const [from, setFrom] = useState<string>('');
+  const [to, setTo] = useState<string>('');
+  const [date, setDate] = useState<string>(minDate);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!dataset.stops.some((s) => s.stop_id === fromId)) {
-      setFromId(dataset.stops[0]?.stop_id || '');
-    }
-    if (!dataset.stops.some((s) => s.stop_id === toId)) {
-      setToId(dataset.stops[3]?.stop_id || dataset.stops[1]?.stop_id || '');
-    }
-  }, [dataset.stops, fromId, toId]);
-
-  const handleSubmit = () => {
-    if (!fromId || !toId) {
-      setError('Please select valid origin and destination stops from the suggestions.');
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const src = from.trim();
+    const dst = to.trim();
+    if (src.length < 2 || dst.length < 2) {
+      setError('Enter both departure and destination cities (at least 2 characters each).');
       return;
     }
-    if (fromId === toId) {
-      setError('Origin and destination stops must be different.');
+    if (src.toLowerCase() === dst.toLowerCase()) {
+      setError('Departure and destination cities must be different.');
       return;
     }
     setError(null);
-    onSearchJourney(fromId, toId);
+    onSearchJourney(src, dst, date || minDate);
   };
 
   const featuredLiveFeeds = liveStatuses.filter((f) => f.ok && (f.vehicles || 0) > 0).slice(0, 6);
@@ -583,29 +580,41 @@ function HomePage({
           </div>
         </div>
 
-        {/* Hero Journey Planner Search */}
-        <div className="mt-8 surface-muted p-4">
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr_auto] gap-3 items-end">
-            <StopAutocomplete
-              id="hero-from"
-              label="Plan From (Local GTFS)"
-              placeholder="Search starting bus stop…"
-              stops={dataset.stops}
-              selectedStopId={fromId}
-              onSelectStop={(s) => {
-                setFromId(s?.stop_id || '');
-                setError(null);
-              }}
-              icon={<MapPin className="w-4 h-4" style={{ color: 'var(--accent)' }} />}
-            />
+        {/* Hero All India Bus Search */}
+        <form onSubmit={handleSubmit} className="mt-8 surface-muted p-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr_auto_auto] gap-3 items-end">
+            <div>
+              <label
+                htmlFor="hero-from"
+                className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                From
+              </label>
+              <div className="relative">
+                <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--accent)' }} />
+                <input
+                  id="hero-from"
+                  type="text"
+                  value={from}
+                  onChange={(e) => {
+                    setFrom(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="e.g. Kanpur"
+                  className="ui-input w-full pl-9 pr-3 py-2.5 text-sm font-medium"
+                  required
+                />
+              </div>
+            </div>
 
             <div className="flex justify-center pb-0.5">
               <button
                 type="button"
                 aria-label="Swap origin and destination"
                 onClick={() => {
-                  setFromId(toId);
-                  setToId(fromId);
+                  setFrom(to);
+                  setTo(from);
                 }}
                 className="w-10 h-10 ui-btn-icon flex items-center justify-center"
               >
@@ -613,26 +622,56 @@ function HomePage({
               </button>
             </div>
 
-            <StopAutocomplete
-              id="hero-to"
-              label="Plan To (Local GTFS)"
-              placeholder="Search destination bus stop…"
-              stops={dataset.stops}
-              selectedStopId={toId}
-              onSelectStop={(s) => {
-                setToId(s?.stop_id || '');
-                setError(null);
-              }}
-              icon={<Navigation className="w-4 h-4" style={{ color: 'var(--success)' }} />}
-            />
+            <div>
+              <label
+                htmlFor="hero-to"
+                className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                To
+              </label>
+              <div className="relative">
+                <Navigation className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--success)' }} />
+                <input
+                  id="hero-to"
+                  type="text"
+                  value={to}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="e.g. Delhi"
+                  className="ui-input w-full pl-9 pr-3 py-2.5 text-sm font-medium"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="hero-date"
+                className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Date
+              </label>
+              <input
+                id="hero-date"
+                type="date"
+                value={date}
+                min={minDate}
+                onChange={(e) => setDate(e.target.value)}
+                className="ui-input w-full px-3 py-2.5 text-sm font-medium"
+                required
+              />
+            </div>
 
             <button
-              type="button"
-              onClick={handleSubmit}
+              type="submit"
               className="ui-btn-primary w-full lg:w-auto px-6 py-2.5 text-sm flex items-center justify-center gap-2"
             >
               <Search className="w-4 h-4" />
-              <span>Plan Journey</span>
+              <span>Search Buses</span>
             </button>
           </div>
           {error && (
@@ -640,7 +679,10 @@ function HomePage({
               {error}
             </p>
           )}
-        </div>
+          <p className="text-[11px] mt-2 ml-1" style={{ color: 'var(--text-secondary)' }}>
+            All India intercity search powered by AbhiBus.
+          </p>
+        </form>
       </section>
 
       {/* Dynamic KPI Strip */}
@@ -863,7 +905,7 @@ function PlanJourneyPage({
           RAPTOR Journey Planner
         </h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          Calendar-aware, multi-transfer routing computed from loaded GTFS trips and stop times.
+          Calendar-aware, multi-transfer routing limited to loaded timetable data (local or imported GTFS only).
         </p>
       </div>
 
