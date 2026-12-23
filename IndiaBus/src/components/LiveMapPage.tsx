@@ -18,8 +18,23 @@ import {
   X,
 } from 'lucide-react';
 import { IndiaBusMap } from './IndiaBusMap';
+import { KanpurSimPanel } from './KanpurSimPanel';
+import { SimBusIcon } from './SimBusIcon';
 import { TrackingStatusPill, formatFreshness } from './StatusBadge';
 import { VehicleInfoPanel } from './VehicleInfoPanel';
+import {
+  fetchKanpurSimBusDetail,
+  fetchKanpurSimStops,
+  fetchKanpurSimVehicles,
+  searchKanpurSimBuses,
+  SIM_DISCLAIMER,
+  SIM_TYPE_META,
+  type SimBusDetail,
+  type SimBusType,
+  type SimKnownStop,
+  type SimSearchPayload,
+  type SimVehiclePosition,
+} from '../services/kanpurSimApi';
 import {
   fetchLiveBuses,
   fetchServiceAlerts,
@@ -45,7 +60,10 @@ import type {
 } from '../types';
 import { DATA_STATUS } from '../types';
 
+export const KANPUR_SIM_FEED_ID = 'kanpur-sim';
+
 export const CITY_CENTERS: Record<string, { center: LatLngTuple; zoom: number }> = {
+  [KANPUR_SIM_FEED_ID]: { center: [26.4499, 80.3319], zoom: 7 },
   delhi: { center: [28.6139, 77.209], zoom: 11 },
   bengaluru: { center: [12.9716, 77.5946], zoom: 11 },
   mumbai: { center: [19.076, 72.8777], zoom: 11 },
@@ -92,11 +110,16 @@ export function LiveMapPage({
   const mapApiRef = useRef<L.Map | null>(null);
   const liveReqIdRef = useRef<number>(0);
   const vpReqIdRef = useRef<number>(0);
+  const simReqIdRef = useRef<number>(0);
+  const simInFlightRef = useRef<boolean>(false);
+  const simDetailReqIdRef = useRef<number>(0);
   const [selectedFeedId, setSelectedFeedId] = useState<string>(
     initialFocus.cityId && initialFocus.cityId !== 'all'
       ? initialFocus.cityId
       : import.meta.env.VITE_DEFAULT_FEED_ID || import.meta.env.VITE_DELHI_FEED_ID || 'delhi'
   );
+  const isSimMode = selectedFeedId === KANPUR_SIM_FEED_ID;
+
   const [mapView, setMapView] = useState<{ center: LatLngTuple; zoom: number }>({
     center: initialFocus.center,
     zoom: initialFocus.zoom,
@@ -128,10 +151,34 @@ export function LiveMapPage({
   const [alerts, setAlerts] = useState<ServiceAlertItem[]>([]);
   const [showAlerts, setShowAlerts] = useState<boolean>(false);
 
+  // Strictly isolated Kanpur sample-timetable simulation state
+  const [simStops, setSimStops] = useState<SimKnownStop[]>([]);
+  const [simVehicles, setSimVehicles] = useState<SimVehiclePosition[]>([]);
+  const [simTotalRunning, setSimTotalRunning] = useState<number>(0);
+  const [simTypeCounts, setSimTypeCounts] = useState<Record<SimBusType, number>>({ J: 0, G: 0, P: 0 });
+  const [simServerTimeIst, setSimServerTimeIst] = useState<string | null>(null);
+  const [simLoading, setSimLoading] = useState<boolean>(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [simTypeFilter, setSimTypeFilter] = useState<'ALL' | SimBusType>('ALL');
+  const [simReachingKanpur, setSimReachingKanpur] = useState<boolean>(false);
+  const [simQuery, setSimQuery] = useState<string>('');
+  const [simSelectedBusNo, setSimSelectedBusNo] = useState<string | null>(null);
+  const [simBusDetail, setSimBusDetail] = useState<SimBusDetail | null>(null);
+  const [simDetailLoading, setSimDetailLoading] = useState<boolean>(false);
+  const [simDetailError, setSimDetailError] = useState<string | null>(null);
+  const [simFromQuery, setSimFromQuery] = useState<string>('');
+  const [simToQuery, setSimToQuery] = useState<string>('');
+  const [simFromCoords, setSimFromCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [simGeoBusy, setSimGeoBusy] = useState<boolean>(false);
+  const [simGeoMessage, setSimGeoMessage] = useState<string | null>(null);
+  const [simSearchLoading, setSimSearchLoading] = useState<boolean>(false);
+  const [simSearchError, setSimSearchError] = useState<string | null>(null);
+  const [simSearchResult, setSimSearchResult] = useState<SimSearchPayload | null>(null);
+
   const catalogFeeds = catalog?.coveredBusFeeds || [];
   const activeFeed: CatalogBusFeed | undefined = useMemo(
-    () => catalogFeeds.find((f) => f.id === selectedFeedId),
-    [catalogFeeds, selectedFeedId]
+    () => (isSimMode ? undefined : catalogFeeds.find((f) => f.id === selectedFeedId)),
+    [catalogFeeds, selectedFeedId, isSimMode]
   );
   const statusById = useMemo(() => new Map(liveStatuses.map((s) => [s.id, s])), [liveStatuses]);
 
@@ -163,6 +210,9 @@ export function LiveMapPage({
     (feedId: string) => {
       liveReqIdRef.current += 1;
       vpReqIdRef.current += 1;
+      simReqIdRef.current += 1;
+      simDetailReqIdRef.current += 1;
+      simInFlightRef.current = false;
       setSelectedFeedId(feedId);
       setSelectedVehicleId(null);
       setSelectedRouteId(null);
@@ -173,6 +223,16 @@ export function LiveMapPage({
       setShowAlerts(false);
       setStaticNote(null);
       setLiveError(null);
+      // Clear simulation state when switching away or re-entering cleanly
+      setSimVehicles([]);
+      setSimTotalRunning(0);
+      setSimTypeCounts({ J: 0, G: 0, P: 0 });
+      setSimError(null);
+      setSimSelectedBusNo(null);
+      setSimBusDetail(null);
+      setSimDetailError(null);
+      setSimSearchResult(null);
+      setSimSearchError(null);
       const preset = CITY_CENTERS[feedId];
       if (preset) {
         setMapView(preset);
@@ -188,14 +248,14 @@ export function LiveMapPage({
 
   // Convert API live payload vehicles to frontend LiveVehicleObservation
   const vehicles: LiveVehicleObservation[] = useMemo(() => {
-    if (!livePayload || livePayload.mode !== 'live') return [];
+    if (isSimMode || !livePayload || livePayload.mode !== 'live') return [];
     const feedTsMs = (livePayload.feedTimestamp || Math.floor(Date.now() / 1000)) * 1000;
     return livePayload.vehicles.map((v) => ({
       ...v,
       routeNumber: v.routeShortName || v.routeId,
       feedTimestamp: feedTsMs,
     }));
-  }, [livePayload]);
+  }, [livePayload, isSimMode]);
 
   // Client-side instant search & status filtering
   const filteredVehicles = useMemo(() => {
@@ -222,9 +282,9 @@ export function LiveMapPage({
     [vehicles, selectedVehicleId]
   );
 
-  // Fetch live vehicles for active feed every 15s (guarded against stale out-of-order responses)
+  // Fetch live vehicles for active GTFS-RT feed every 15s (skipped completely in simulated mode)
   const loadLive = useCallback(async () => {
-    if (!selectedFeedId) return;
+    if (!selectedFeedId || isSimMode) return;
     const reqId = ++liveReqIdRef.current;
     const requestedFeed = selectedFeedId;
     setLiveLoading(true);
@@ -233,7 +293,6 @@ export function LiveMapPage({
       if (reqId !== liveReqIdRef.current) return;
       setLivePayload(payload);
       setLiveError(payload.error || null);
-      // Center softly on first live vehicle if no preset exists
       if (payload.vehicles.length > 0 && !CITY_CENTERS[requestedFeed]) {
         const first = payload.vehicles[0];
         setMapView({ center: [first.lat, first.lng], zoom: 11 });
@@ -244,19 +303,24 @@ export function LiveMapPage({
     } finally {
       if (reqId === liveReqIdRef.current) setLiveLoading(false);
     }
-  }, [selectedFeedId]);
+  }, [selectedFeedId, isSimMode]);
 
   useEffect(() => {
+    if (isSimMode) return;
     void loadLive();
     if (!autoRefresh) return;
     const id = window.setInterval(() => {
       void loadLive();
     }, 15000);
     return () => window.clearInterval(id);
-  }, [loadLive, autoRefresh]);
+  }, [loadLive, autoRefresh, isSimMode]);
 
-  // Fetch service alerts when feed changes
+  // Fetch service alerts when GTFS-RT feed changes
   useEffect(() => {
+    if (isSimMode) {
+      setAlerts([]);
+      return;
+    }
     let cancelled = false;
     fetchServiceAlerts(selectedFeedId)
       .then((res) => {
@@ -268,13 +332,170 @@ export function LiveMapPage({
     return () => {
       cancelled = true;
     };
-  }, [selectedFeedId]);
+  }, [selectedFeedId, isSimMode]);
 
-  // Load static GTFS stops/routes from backend viewport only if feed is synced (prevents 404 noise)
+  // Load static GTFS stops/routes from backend viewport only if feed is synced (skipped in simulated mode)
   const isFeedSynced = useMemo(
-    () => Boolean(catalog?.syncedFeeds?.some((s) => s.feedId === selectedFeedId)),
-    [catalog?.syncedFeeds, selectedFeedId]
+    () => !isSimMode && Boolean(catalog?.syncedFeeds?.some((s) => s.feedId === selectedFeedId)),
+    [catalog?.syncedFeeds, selectedFeedId, isSimMode]
   );
+
+  // --- Isolated Kanpur sample-timetable polling (5s, pause when hidden, no overlapping requests) ---
+  useEffect(() => {
+    if (!isSimMode) return;
+    const controller = new AbortController();
+    fetchKanpurSimStops(controller.signal)
+      .then((res) => setSimStops(res.stops))
+      .catch(() => {
+        // Vehicles endpoint surfaces offline error cleanly
+      });
+    return () => controller.abort();
+  }, [isSimMode]);
+
+  const loadSimVehicles = useCallback(
+    async (force = false) => {
+      if (!isSimMode) return;
+      if (!force && simInFlightRef.current) return;
+      simInFlightRef.current = true;
+      const reqId = ++simReqIdRef.current;
+      if (force) setSimLoading(true);
+      try {
+        const payload = await fetchKanpurSimVehicles({
+          type: simTypeFilter === 'ALL' ? undefined : simTypeFilter,
+          q: simQuery.trim() || undefined,
+          reaching: simReachingKanpur ? 'Kanpur' : undefined,
+        });
+        if (reqId !== simReqIdRef.current) return;
+        setSimVehicles(payload.vehicles);
+        setSimTotalRunning(payload.totalRunning);
+        setSimTypeCounts(payload.typeCounts);
+        setSimServerTimeIst(payload.serverTime.ist);
+        setSimError(null);
+      } catch (err) {
+        if (reqId !== simReqIdRef.current) return;
+        setSimError(
+          err instanceof Error
+            ? `Simulation unavailable: ${err.message}`
+            : 'Unable to reach Kanpur simulation API on backend.'
+        );
+      } finally {
+        if (reqId === simReqIdRef.current) {
+          setSimLoading(false);
+          simInFlightRef.current = false;
+        }
+      }
+    },
+    [isSimMode, simTypeFilter, simQuery, simReachingKanpur]
+  );
+
+  useEffect(() => {
+    if (!isSimMode) return;
+    void loadSimVehicles(true);
+    if (!autoRefresh) return;
+
+    const tick = () => {
+      if (document.hidden) return;
+      void loadSimVehicles(false);
+    };
+    const id = window.setInterval(tick, 5000);
+    const onVisibility = () => {
+      if (!document.hidden) void loadSimVehicles(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isSimMode, autoRefresh, loadSimVehicles]);
+
+  const selectSimBus = useCallback((busNo: string) => {
+    const reqId = ++simDetailReqIdRef.current;
+    setSimSelectedBusNo(busNo);
+    setSimDetailLoading(true);
+    setSimDetailError(null);
+    fetchKanpurSimBusDetail(busNo)
+      .then((res) => {
+        if (reqId !== simDetailReqIdRef.current) return;
+        setSimBusDetail(res.bus);
+        setSimDetailError(null);
+      })
+      .catch((err) => {
+        if (reqId !== simDetailReqIdRef.current) return;
+        setSimDetailError(err instanceof Error ? err.message : 'Unable to load bus timetable.');
+      })
+      .finally(() => {
+        if (reqId === simDetailReqIdRef.current) setSimDetailLoading(false);
+      });
+  }, []);
+
+  // Keep open simulated bus detail clock-fresh every 5s when running
+  useEffect(() => {
+    if (!isSimMode || !simSelectedBusNo || !autoRefresh) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      const reqId = ++simDetailReqIdRef.current;
+      fetchKanpurSimBusDetail(simSelectedBusNo)
+        .then((res) => {
+          if (reqId === simDetailReqIdRef.current) setSimBusDetail(res.bus);
+        })
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [isSimMode, simSelectedBusNo, autoRefresh]);
+
+  const handleSimUseMyLocation = useCallback(() => {
+    if (!navigator.geolocation) {
+      setSimGeoMessage('Geolocation is not supported by your browser.');
+      return;
+    }
+    setSimGeoBusy(true);
+    setSimGeoMessage('Requesting location (not stored)…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setSimFromCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setSimFromQuery('My location');
+        setSimGeoBusy(false);
+        setSimGeoMessage(null);
+      },
+      (err) => {
+        setSimGeoBusy(false);
+        setSimGeoMessage(
+          err.code === 1
+            ? 'Location permission denied. Type a city instead.'
+            : err.code === 3
+            ? 'Location request timed out.'
+            : 'Unable to retrieve your location.'
+        );
+      },
+      { timeout: 10000 }
+    );
+  }, []);
+
+  const handleSimSearchSubmit = useCallback(async () => {
+    if (!simFromQuery.trim() && !simFromCoords) {
+      setSimSearchError('Enter a From place or use your location.');
+      return;
+    }
+    setSimSearchLoading(true);
+    setSimSearchError(null);
+    try {
+      const payload = await searchKanpurSimBuses({
+        from: simFromCoords ? 'My location' : simFromQuery.trim(),
+        fromLat: simFromCoords?.lat,
+        fromLng: simFromCoords?.lng,
+        to: simToQuery.trim() || undefined,
+      });
+      setSimSearchResult(payload);
+      if (payload.fromPlace) {
+        setMapView({ center: [payload.fromPlace.lat, payload.fromPlace.lon], zoom: 8 });
+      }
+    } catch (err) {
+      setSimSearchResult(null);
+      setSimSearchError(err instanceof Error ? err.message : 'Search failed.');
+    } finally {
+      setSimSearchLoading(false);
+    }
+  }, [simFromQuery, simToQuery, simFromCoords]);
 
   const loadViewportStatic = useCallback(
     async (force = false) => {
@@ -398,12 +619,16 @@ export function LiveMapPage({
     () => dataset.routes.filter((r) => r.cityId === selectedFeedId),
     [dataset.routes, selectedFeedId]
   );
-  const displayStops = backendStops.length > 0 ? backendStops : localStopsForFeed;
-  const displayRoutes = backendRoutes.length > 0 ? backendRoutes : localRoutesForFeed;
+  const displayStops = isSimMode ? [] : backendStops.length > 0 ? backendStops : localStopsForFeed;
+  const displayRoutes = isSimMode ? [] : backendRoutes.length > 0 ? backendRoutes : localRoutesForFeed;
 
-  const mergedStatus = livePayload?.trackingStatus ?? (displayRoutes.length > 0 ? 'SCHEDULED' : 'UNAVAILABLE');
+  const mergedStatus = isSimMode
+    ? 'SIMULATED'
+    : livePayload?.trackingStatus ?? (displayRoutes.length > 0 ? 'SCHEDULED' : 'UNAVAILABLE');
   const feedAgeSec =
-    livePayload?.feedTimestamp ? Math.max(0, Math.floor(Date.now() / 1000) - livePayload.feedTimestamp) : undefined;
+    !isSimMode && livePayload?.feedTimestamp
+      ? Math.max(0, Math.floor(Date.now() / 1000) - livePayload.feedTimestamp)
+      : undefined;
 
   const handleViewportChange = useCallback((bbox: Bbox) => {
     setViewportBbox(bbox);
@@ -419,26 +644,49 @@ export function LiveMapPage({
     return filteredVehicles.slice(0, 20);
   }, [filteredVehicles, searchQuery]);
 
+  const simSearchMarkers = useMemo(
+    () =>
+      isSimMode && simSearchResult
+        ? {
+            from: {
+              lat: simSearchResult.fromPlace.lat,
+              lng: simSearchResult.fromPlace.lon,
+              label: simSearchResult.fromPlace.label,
+            },
+            to: simSearchResult.toPlace
+              ? {
+                  lat: simSearchResult.toPlace.lat,
+                  lng: simSearchResult.toPlace.lon,
+                  label: simSearchResult.toPlace.label,
+                }
+              : null,
+          }
+        : null,
+    [isSimMode, simSearchResult]
+  );
+
   return (
     <div className="space-y-4">
-      {/* Live feed status header bar */}
+      {/* Live / Simulated feed status header bar */}
       <div className="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
             style={{
-              backgroundColor:
-                mergedStatus === 'LIVE'
-                  ? 'var(--success-soft)'
-                  : mergedStatus === 'DELAYED'
-                  ? 'var(--warning-soft)'
-                  : 'var(--bg-muted)',
-              color:
-                mergedStatus === 'LIVE'
-                  ? 'var(--success)'
-                  : mergedStatus === 'DELAYED'
-                  ? 'var(--warning)'
-                  : 'var(--text-secondary)',
+              backgroundColor: isSimMode
+                ? 'var(--sim-soft)'
+                : mergedStatus === 'LIVE'
+                ? 'var(--success-soft)'
+                : mergedStatus === 'DELAYED'
+                ? 'var(--warning-soft)'
+                : 'var(--bg-muted)',
+              color: isSimMode
+                ? 'var(--sim)'
+                : mergedStatus === 'LIVE'
+                ? 'var(--success)'
+                : mergedStatus === 'DELAYED'
+                ? 'var(--warning)'
+                : 'var(--text-secondary)',
             }}
           >
             {backendError ? <ServerCrash className="w-5 h-5" /> : <Radio className="w-5 h-5" />}
@@ -447,17 +695,30 @@ export function LiveMapPage({
             <div className="flex flex-wrap items-center gap-2">
               <TrackingStatusPill status={mergedStatus} freshnessSec={feedAgeSec} />
               <span className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
-                {activeFeed?.name || cities.find((c) => c.id === selectedFeedId)?.name || selectedFeedId}
+                {isSimMode
+                  ? 'Kanpur (Simulated)'
+                  : activeFeed?.name || cities.find((c) => c.id === selectedFeedId)?.name || selectedFeedId}
               </span>
-              {livePayload && livePayload.mode === 'live' && (
+              {isSimMode ? (
                 <span className="text-xs font-mono-num" style={{ color: 'var(--text-secondary)' }}>
-                  {livePayload.liveCount} live • {livePayload.delayedCount} delayed
-                  {livePayload.tripUpdatesCount > 0 && ` • ${livePayload.tripUpdatesCount} trip updates`}
+                  {simTotalRunning} running (sample timetable)
                 </span>
+              ) : (
+                livePayload && livePayload.mode === 'live' && (
+                  <span className="text-xs font-mono-num" style={{ color: 'var(--text-secondary)' }}>
+                    {livePayload.liveCount} live • {livePayload.delayedCount} delayed
+                    {livePayload.tripUpdatesCount > 0 && ` • ${livePayload.tripUpdatesCount} trip updates`}
+                  </span>
+                )
               )}
             </div>
-            <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              {backendError
+            <div
+              className="text-xs font-medium"
+              style={{ color: isSimMode ? 'var(--sim)' : 'var(--text-secondary)' }}
+            >
+              {isSimMode
+                ? simError || `${SIM_DISCLAIMER} Sample timings only — no GPS or real vehicle tracking.`
+                : backendError
                 ? `Backend offline (${backendError}). Start IndiaBus/server to enable live GTFS-RT feeds.`
                 : liveError
                 ? liveError
@@ -469,7 +730,7 @@ export function LiveMapPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {alerts.length > 0 && (
+          {!isSimMode && alerts.length > 0 && (
             <button
               type="button"
               onClick={() => setShowAlerts((v) => !v)}
@@ -487,15 +748,15 @@ export function LiveMapPage({
             aria-pressed={autoRefresh}
           >
             {autoRefresh ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{autoRefresh ? 'Auto 15s' : 'Paused'}</span>
+            <span>{autoRefresh ? (isSimMode ? 'Auto 5s' : 'Auto 15s') : 'Paused'}</span>
           </button>
           <button
             type="button"
-            onClick={() => void loadLive()}
-            disabled={liveLoading}
+            onClick={() => (isSimMode ? void loadSimVehicles(true) : void loadLive())}
+            disabled={isSimMode ? simLoading : liveLoading}
             className="ui-btn px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${liveLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${(isSimMode ? simLoading : liveLoading) ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
           <button type="button" onClick={onOpenAdmin} className="ui-btn-primary px-3.5 py-1.5 text-xs">
@@ -505,7 +766,7 @@ export function LiveMapPage({
       </div>
 
       {/* Service alerts drawer */}
-      {showAlerts && alerts.length > 0 && (
+      {!isSimMode && showAlerts && alerts.length > 0 && (
         <div className="surface-card p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold flex items-center gap-2" style={{ color: 'var(--warning)' }}>
@@ -536,8 +797,13 @@ export function LiveMapPage({
             aria-label="Select city or transit feed"
             value={selectedFeedId}
             onChange={(e) => switchFeed(e.target.value)}
-            className="ui-input px-3.5 py-2 text-sm font-semibold cursor-pointer md:w-[300px] shrink-0"
+            className="ui-input px-3.5 py-2 text-sm font-semibold cursor-pointer md:w-[320px] shrink-0"
           >
+            <optgroup label="Simulated (Sample Timetable — No GPS)">
+              <option value={KANPUR_SIM_FEED_ID}>
+                [SIMULATED] Kanpur (Simulated) — UP
+              </option>
+            </optgroup>
             {catalogFeeds.length > 0 ? (
               <>
                 <optgroup label="GTFS-Realtime Endpoints">
@@ -566,148 +832,173 @@ export function LiveMapPage({
                 </optgroup>
               </>
             ) : (
-              cities.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.state})
-                </option>
-              ))
+              <optgroup label="Local / Fallback Cities">
+                {cities.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.state})
+                  </option>
+                ))}
+              </optgroup>
             )}
           </select>
 
-          <div className="relative flex-1 min-w-0">
-            <Search
-              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: 'var(--text-secondary)' }}
-            />
-            <input
-              aria-label="Search live buses by route, vehicle ID, origin, destination, or stop"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search route no., bus plate, origin, destination, or next stop…"
-              className="ui-input w-full pl-9 pr-8 py-2 text-sm"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+          {!isSimMode ? (
+            <>
+              <div className="relative flex-1 min-w-0">
+                <Search
+                  className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-secondary)' }}
+                />
+                <input
+                  aria-label="Search live buses by route, vehicle ID, origin, destination, or stop"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search route no., bus plate, origin, destination, or next stop…"
+                  className="ui-input w-full pl-9 pr-8 py-2 text-sm"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-          {activeFeed?.hasStaticFeed && backendRoutes.length === 0 && (
-            <button
-              type="button"
-              onClick={() => void handleSyncStatic()}
-              disabled={syncingStatic}
-              className="ui-btn px-3 py-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
-              style={{ color: 'var(--accent)' }}
+              {activeFeed?.hasStaticFeed && backendRoutes.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleSyncStatic()}
+                  disabled={syncingStatic}
+                  className="ui-btn px-3 py-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{syncingStatic ? 'Syncing…' : 'Load Routes & Stops'}</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <div
+              className="flex-1 min-w-0 rounded-xl px-3 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2"
+              style={{ backgroundColor: 'var(--sim-soft)', color: 'var(--sim)' }}
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>{syncingStatic ? 'Syncing…' : 'Load Routes & Stops'}</span>
-            </button>
+              <span>{SIM_DISCLAIMER}</span>
+              <span className="font-mono-num text-[11px] opacity-85">
+                {simServerTimeIst || 'Asia/Kolkata clock'}
+              </span>
+            </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="surface-muted p-0.5 inline-flex items-center gap-0.5" role="group" aria-label="Tracking status filter">
-            {(['ALL', 'LIVE', 'DELAYED'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                aria-pressed={statusFilter === st}
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 text-[11px] font-bold border-none cursor-pointer rounded-lg ${
-                  statusFilter === st ? 'ui-tab-active' : 'bg-transparent'
-                }`}
-                style={statusFilter === st ? undefined : { color: 'var(--text-secondary)' }}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
+        {!isSimMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="surface-muted p-0.5 inline-flex items-center gap-0.5" role="group" aria-label="Tracking status filter">
+              {(['ALL', 'LIVE', 'DELAYED'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  aria-pressed={statusFilter === st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 py-1 text-[11px] font-bold border-none cursor-pointer rounded-lg ${
+                    statusFilter === st ? 'ui-tab-active' : 'bg-transparent'
+                  }`}
+                  style={statusFilter === st ? undefined : { color: 'var(--text-secondary)' }}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              aria-pressed={showLiveBuses}
-              onClick={() => setShowLiveBuses((v) => !v)}
-              className={`px-3 py-1.5 text-xs font-bold border-none cursor-pointer ${
-                showLiveBuses ? 'ui-tab-active' : 'ui-btn'
-              }`}
-            >
-              Buses ({filteredVehicles.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={showStops}
-              onClick={() => setShowStops((v) => !v)}
-              className={`px-3 py-1.5 text-xs font-bold border-none cursor-pointer ${
-                showStops ? 'ui-tab-active' : 'ui-btn'
-              }`}
-            >
-              Stops ({displayStops.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={showRoutes}
-              onClick={() => setShowRoutes((v) => !v)}
-              className={`px-3 py-1.5 text-xs font-bold border-none cursor-pointer ${
-                showRoutes ? 'ui-tab-active' : 'ui-btn'
-              }`}
-            >
-              Routes ({displayRoutes.length})
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={showLiveBuses}
+                onClick={() => setShowLiveBuses((v) => !v)}
+                className={`px-3 py-1.5 text-xs font-bold border-none cursor-pointer ${
+                  showLiveBuses ? 'ui-tab-active' : 'ui-btn'
+                }`}
+              >
+                Buses ({filteredVehicles.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={showStops}
+                onClick={() => setShowStops((v) => !v)}
+                className={`px-3 py-1.5 text-xs font-bold border-none cursor-pointer ${
+                  showStops ? 'ui-tab-active' : 'ui-btn'
+                }`}
+              >
+                Stops ({displayStops.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={showRoutes}
+                onClick={() => setShowRoutes((v) => !v)}
+                className={`px-3 py-1.5 text-xs font-bold border-none cursor-pointer ${
+                  showRoutes ? 'ui-tab-active' : 'ui-btn'
+                }`}
+              >
+                Routes ({displayRoutes.length})
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {staticNote && (
+      {!isSimMode && staticNote && (
         <div className="text-xs px-1 flex items-center justify-between gap-2" style={{ color: 'var(--text-secondary)' }}>
           <span>{staticNote}</span>
           {geoMessage && <span style={{ color: 'var(--warning)' }}>{geoMessage}</span>}
         </div>
       )}
-      {!staticNote && geoMessage && (
+      {!isSimMode && !staticNote && geoMessage && (
         <div className="text-xs px-1" style={{ color: 'var(--warning)' }}>
           {geoMessage}
         </div>
       )}
 
-      {/* Main split workspace: Map + Side panel (selected bus or searchable vehicle list) */}
+      {/* Main split workspace: Map + Side panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-8 relative">
+        <div className="lg:col-span-8 relative min-w-0">
           <IndiaBusMap
             center={mapView.center}
             zoom={mapView.zoom}
-            heightClass="h-[520px] sm:h-[600px]"
+            heightClass="h-[460px] sm:h-[600px]"
             dataset={dataset}
             routes={displayRoutes}
             stops={displayStops}
-            liveVehicles={filteredVehicles}
-            selectedRouteId={selectedRouteId}
-            selectedVehicleId={selectedVehicleId}
-            userLocation={userLoc}
-            showRoutes={showRoutes}
-            showStops={showStops}
-            showLiveVehicles={showLiveBuses}
+            liveVehicles={isSimMode ? [] : filteredVehicles}
+            simVehicles={isSimMode ? simVehicles : []}
+            selectedSimBusNo={isSimMode ? simSelectedBusNo : null}
+            highlightedSimPath={isSimMode && simBusDetail ? simBusDetail.path : null}
+            highlightedSimStops={isSimMode && simBusDetail ? simBusDetail.stops : null}
+            highlightedSimColor={isSimMode && simBusDetail ? SIM_TYPE_META[simBusDetail.type].color : null}
+            simSearchMarkers={simSearchMarkers}
+            selectedRouteId={isSimMode ? null : selectedRouteId}
+            selectedVehicleId={isSimMode ? null : selectedVehicleId}
+            userLocation={isSimMode ? null : userLoc}
+            showRoutes={!isSimMode && showRoutes}
+            showStops={!isSimMode && showStops}
+            showLiveVehicles={!isSimMode && showLiveBuses}
             tileLayerMode={tileMode}
             onSelectVehicle={(v) => {
               setSelectedVehicleId(v.vehicleId);
               if (v.routeId) setSelectedRouteId(v.routeId);
             }}
+            onSelectSimVehicle={(v) => selectSimBus(v.serviceNo)}
             onSelectRoute={(rt) => setSelectedRouteId(rt.route_id)}
             onViewportChange={handleViewportChange}
             mapApiRef={mapApiRef}
           />
 
           {/* Map Controls */}
-          <div className="absolute top-5 right-5 z-20 flex flex-col gap-2">
+          <div className="absolute top-4 right-4 z-20 flex flex-col gap-2">
             <button
               type="button"
               aria-label="Zoom in"
@@ -728,7 +1019,7 @@ export function LiveMapPage({
               type="button"
               aria-label="Locate me"
               title="Use my location"
-              onClick={handleLocateMe}
+              onClick={isSimMode ? handleSimUseMyLocation : handleLocateMe}
               className="w-9 h-9 ui-btn-icon flex items-center justify-center"
             >
               <LocateFixed className="w-4 h-4" />
@@ -762,25 +1053,106 @@ export function LiveMapPage({
 
           {/* Map Legend */}
           <div
-            className="absolute bottom-5 left-5 z-20 surface-card px-3 py-1.5 flex flex-wrap items-center gap-3 text-[10px] font-bold"
+            className="absolute bottom-8 sm:bottom-4 left-3 right-3 sm:left-4 sm:right-auto z-20 surface-card px-2.5 py-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-bold"
             style={{ color: 'var(--text-secondary)' }}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#10B981' }} /> LIVE
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#F59E0B' }} /> DELAYED
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} /> STOP
-            </span>
+            {isSimMode ? (
+              <>
+                <span className="inline-flex items-center gap-1" style={{ color: SIM_TYPE_META.J.color }}>
+                  <SimBusIcon type="J" size={14} /> Janrath
+                </span>
+                <span className="inline-flex items-center gap-1" style={{ color: SIM_TYPE_META.G.color }}>
+                  <SimBusIcon type="G" size={14} /> Government
+                </span>
+                <span className="inline-flex items-center gap-1" style={{ color: SIM_TYPE_META.P.color }}>
+                  <SimBusIcon type="P" size={14} /> Private
+                </span>
+                <span className="uppercase" style={{ color: 'var(--sim)' }}>
+                  SIMULATED • Sample only
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#10B981' }} /> LIVE
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#F59E0B' }} /> DELAYED
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} /> STOP
+                </span>
+              </>
+            )}
             <span className="uppercase opacity-75">Tiles: {tileMode}</span>
           </div>
         </div>
 
         {/* Right Side Panel */}
-        <div className="lg:col-span-4 space-y-4">
-          {selectedVehicle && (
+        <div className="lg:col-span-4 space-y-4 min-w-0">
+          {isSimMode ? (
+            <KanpurSimPanel
+              knownStops={simStops}
+              vehicles={simVehicles}
+              totalRunning={simTotalRunning}
+              typeCounts={simTypeCounts}
+              serverTimeIst={simServerTimeIst}
+              loading={simLoading}
+              error={simError}
+              typeFilter={simTypeFilter}
+              quickReachingKanpur={simReachingKanpur}
+              searchQuery={simQuery}
+              onChangeTypeFilter={setSimTypeFilter}
+              onToggleReachingKanpur={() => setSimReachingKanpur((v) => !v)}
+              onApplyJanrathNow={() => {
+                setSimTypeFilter('J');
+                setSimReachingKanpur(false);
+              }}
+              onClearFilters={() => {
+                setSimTypeFilter('ALL');
+                setSimReachingKanpur(false);
+                setSimQuery('');
+              }}
+              onChangeSearchQuery={setSimQuery}
+              selectedBusDetail={simBusDetail}
+              selectedBusNo={simSelectedBusNo}
+              detailLoading={simDetailLoading}
+              detailError={simDetailError}
+              onSelectBus={selectSimBus}
+              onCloseDetail={() => {
+                setSimSelectedBusNo(null);
+                setSimBusDetail(null);
+                setSimDetailError(null);
+              }}
+              fromQuery={simFromQuery}
+              toQuery={simToQuery}
+              fromCoords={simFromCoords}
+              onChangeFromQuery={setSimFromQuery}
+              onChangeToQuery={setSimToQuery}
+              onClearFromCoords={() => setSimFromCoords(null)}
+              onUseMyLocation={handleSimUseMyLocation}
+              geoBusy={simGeoBusy}
+              geoMessage={simGeoMessage}
+              onSwapPlaces={() => {
+                const nextFrom = simToQuery;
+                const nextTo = simFromCoords ? '' : simFromQuery;
+                setSimFromCoords(null);
+                setSimFromQuery(nextFrom);
+                setSimToQuery(nextTo);
+              }}
+              onSubmitSearch={() => void handleSimSearchSubmit()}
+              onClearSearch={() => {
+                setSimSearchResult(null);
+                setSimSearchError(null);
+                setSimFromCoords(null);
+              }}
+              searchLoading={simSearchLoading}
+              searchError={simSearchError}
+              searchResult={simSearchResult}
+            />
+          ) : (
+            <>
+              {selectedVehicle && (
             <VehicleInfoPanel
               vehicle={selectedVehicle}
               onClose={() => {
@@ -881,6 +1253,8 @@ export function LiveMapPage({
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

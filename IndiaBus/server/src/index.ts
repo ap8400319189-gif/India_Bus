@@ -21,6 +21,8 @@ import {
   getTripUpdates,
 } from './realtime.js';
 import { getSupabaseStatus, syncStaticFeedToSupabase } from './supabaseSync.js';
+import { getKanpurSimProvider } from './sim/kanpurProvider.js';
+import { createKanpurSimRouter } from './sim/routes.js';
 import {
   getCorsOrigins,
   getPort,
@@ -455,6 +457,10 @@ export function createApp() {
       });
     }
   });
+
+  // Isolated Kanpur sample timetable simulation (never mixed into GTFS-RT or Supabase live_locations)
+  const kanpurSimProvider = getKanpurSimProvider();
+  app.use('/api/sim/kanpur', createKanpurSimRouter(kanpurSimProvider));
 
   // 404 handler for unknown API routes
   app.use('/api', (_req, res) => {

@@ -5,6 +5,13 @@ import { useTheme } from '../context/ThemeContext';
 import { clusterPoints, type Bbox } from '../services/transitApi';
 import { escapeHtml } from '../utils/gtfs';
 import { formatFreshness } from './StatusBadge';
+import { getSimBusSvgMarkup } from './SimBusIcon';
+import {
+  SIM_DISCLAIMER,
+  SIM_TYPE_META,
+  type SimStopTimeEntry,
+  type SimVehiclePosition,
+} from '../services/kanpurSimApi';
 import type {
   GtfsDataset,
   GtfsRoute,
@@ -16,6 +23,11 @@ import type {
   UserLocation,
 } from '../types';
 
+export interface SimSearchMapMarkers {
+  from?: { lat: number; lng: number; label: string } | null;
+  to?: { lat: number; lng: number; label: string } | null;
+}
+
 export interface IndiaBusMapProps {
   center?: LatLngTuple;
   zoom?: number;
@@ -24,6 +36,12 @@ export interface IndiaBusMapProps {
   routes?: GtfsRoute[];
   stops?: GtfsStop[];
   liveVehicles?: LiveVehicleObservation[];
+  simVehicles?: SimVehiclePosition[];
+  selectedSimBusNo?: string | null;
+  highlightedSimPath?: LatLngTuple[] | null;
+  highlightedSimStops?: SimStopTimeEntry[] | null;
+  highlightedSimColor?: string | null;
+  simSearchMarkers?: SimSearchMapMarkers | null;
   selectedRouteId?: string | null;
   selectedVehicleId?: string | null;
   highlightedJourney?: RaptorJourney | null;
@@ -35,6 +53,7 @@ export interface IndiaBusMapProps {
   tileLayerMode?: TileLayerMode;
   onSelectStop?: ((stop: GtfsStop) => void) | null;
   onSelectVehicle?: ((vehicle: LiveVehicleObservation) => void) | null;
+  onSelectSimVehicle?: ((vehicle: SimVehiclePosition) => void) | null;
   onSelectRoute?: ((route: GtfsRoute) => void) | null;
   onViewportChange?: ((bbox: Bbox, zoom: number) => void) | null;
   mapApiRef?: React.MutableRefObject<L.Map | null> | null;
@@ -43,6 +62,7 @@ export interface IndiaBusMapProps {
 const NO_ROUTES: GtfsRoute[] = [];
 const NO_STOPS: GtfsStop[] = [];
 const NO_VEHICLES: LiveVehicleObservation[] = [];
+const NO_SIM_VEHICLES: SimVehiclePosition[] = [];
 
 function createRoutePopupElement(rt: GtfsRoute, pointCount: number): HTMLElement {
   const wrap = document.createElement('div');
@@ -148,6 +168,63 @@ function createVehiclePopupElement(v: LiveVehicleObservation): HTMLElement {
   return wrap;
 }
 
+function createSimVehiclePopupElement(v: SimVehiclePosition): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.style.minWidth = '205px';
+
+  const header = document.createElement('div');
+  header.style.display = 'flex';
+  header.style.alignItems = 'center';
+  header.style.justifyContent = 'space-between';
+  header.style.gap = '6px';
+
+  const title = document.createElement('div');
+  title.style.fontWeight = '800';
+  title.style.fontSize = '13px';
+  title.style.color = 'var(--text-primary)';
+  title.textContent = `Service no. ${v.serviceNo}`;
+
+  const badge = document.createElement('span');
+  badge.style.fontSize = '9px';
+  badge.style.fontWeight = '800';
+  badge.style.padding = '2px 6px';
+  badge.style.borderRadius = '9999px';
+  badge.style.color = '#6D28D9';
+  badge.style.background = 'rgba(109,40,217,0.14)';
+  badge.textContent = 'SIMULATED';
+  header.append(title, badge);
+
+  const cat = document.createElement('div');
+  cat.style.fontSize = '11px';
+  cat.style.fontWeight = '700';
+  cat.style.color = SIM_TYPE_META[v.type].color;
+  cat.style.marginTop = '3px';
+  cat.textContent = `${v.typeLabel} • Route ${v.route_no}`;
+
+  const dir = document.createElement('div');
+  dir.style.fontSize = '11px';
+  dir.style.color = 'var(--text-primary)';
+  dir.style.marginTop = '3px';
+  dir.textContent = `${v.from} → ${v.to} (${v.depart} – ${v.arrive})`;
+
+  const next = document.createElement('div');
+  next.style.fontSize = '11px';
+  next.style.color = 'var(--text-secondary)';
+  next.style.marginTop = '3px';
+  next.textContent = `Next: ${v.nextStop} (~${v.minutesToNext} min scheduled)`;
+
+  const note = document.createElement('div');
+  note.style.fontSize = '10px';
+  note.style.color = '#6D28D9';
+  note.style.marginTop = '6px';
+  note.style.paddingTop = '4px';
+  note.style.borderTop = '1px solid var(--border-color)';
+  note.textContent = SIM_DISCLAIMER;
+
+  wrap.append(header, cat, dir, next, note);
+  return wrap;
+}
+
 export function IndiaBusMap({
   center = [22.5937, 78.9629],
   zoom = 5,
@@ -156,6 +233,12 @@ export function IndiaBusMap({
   routes = NO_ROUTES,
   stops = NO_STOPS,
   liveVehicles = NO_VEHICLES,
+  simVehicles = NO_SIM_VEHICLES,
+  selectedSimBusNo = null,
+  highlightedSimPath = null,
+  highlightedSimStops = null,
+  highlightedSimColor = null,
+  simSearchMarkers = null,
   selectedRouteId = null,
   selectedVehicleId = null,
   highlightedJourney = null,
@@ -167,6 +250,7 @@ export function IndiaBusMap({
   tileLayerMode = 'auto',
   onSelectStop = null,
   onSelectVehicle = null,
+  onSelectSimVehicle = null,
   onSelectRoute = null,
   onViewportChange = null,
   mapApiRef = null,
@@ -177,19 +261,22 @@ export function IndiaBusMap({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layersGroupRef = useRef<L.LayerGroup | null>(null);
   const lastFitJourneyIdRef = useRef<string | null>(null);
+  const lastFitSimBusRef = useRef<string | null>(null);
   const [currentZoom, setCurrentZoom] = useState<number>(zoom);
 
   const onSelectStopRef = useRef(onSelectStop);
   const onSelectVehicleRef = useRef(onSelectVehicle);
+  const onSelectSimVehicleRef = useRef(onSelectSimVehicle);
   const onSelectRouteRef = useRef(onSelectRoute);
   const onViewportChangeRef = useRef(onViewportChange);
 
   useEffect(() => {
     onSelectStopRef.current = onSelectStop;
     onSelectVehicleRef.current = onSelectVehicle;
+    onSelectSimVehicleRef.current = onSelectSimVehicle;
     onSelectRouteRef.current = onSelectRoute;
     onViewportChangeRef.current = onViewportChange;
-  }, [onSelectStop, onSelectVehicle, onSelectRoute, onViewportChange]);
+  }, [onSelectStop, onSelectVehicle, onSelectSimVehicle, onSelectRoute, onViewportChange]);
 
   // Initialize Leaflet map once with preferCanvas for high-density fleets & stops
   useEffect(() => {
@@ -514,11 +601,157 @@ export function IndiaBusMap({
         }).addTo(group);
       }
     }
+
+    // 6. Isolated Kanpur sample timetable simulation (never mixed with GTFS-RT liveVehicles)
+    if (highlightedSimPath && highlightedSimPath.length >= 2) {
+      // Thick white contrast casing under the colored route line for readability on light & dark tiles
+      L.polyline(highlightedSimPath, {
+        color: isDark ? '#0F172A' : '#FFFFFF',
+        weight: 10,
+        opacity: 0.92,
+        lineJoin: 'round',
+        lineCap: 'round',
+      }).addTo(group);
+      L.polyline(highlightedSimPath, {
+        color: highlightedSimColor || '#6D28D9',
+        weight: 5,
+        opacity: 0.95,
+        dashArray: '10, 6',
+        lineJoin: 'round',
+        lineCap: 'round',
+      }).addTo(group);
+
+      if (highlightedSimStops && highlightedSimStops.length > 0) {
+        highlightedSimStops.forEach((st, idx) => {
+          const isEnd = idx === 0 || idx === highlightedSimStops.length - 1;
+          const isNext = st.state === 'next';
+          const cm = L.circleMarker([st.lat, st.lon], {
+            radius: isEnd ? 6.5 : st.isMajorCity || isNext ? 5.5 : 4,
+            color: isDark ? '#0B1220' : '#FFFFFF',
+            weight: 2,
+            fillColor: isEnd
+              ? '#6D28D9'
+              : isNext
+              ? '#F59E0B'
+              : st.state === 'passed'
+              ? '#94A3B8'
+              : highlightedSimColor || '#6D28D9',
+            fillOpacity: 1,
+          }).addTo(group);
+          const pop = document.createElement('div');
+          pop.style.fontSize = '11px';
+          pop.style.fontWeight = st.isMajorCity || isEnd ? '800' : '600';
+          pop.style.color = 'var(--text-primary)';
+          pop.textContent = `${st.name} • ${st.scheduledTime} IST (sample)`;
+          cm.bindPopup(pop);
+
+          const matchesFrom =
+            simSearchMarkers?.from &&
+            Math.abs(simSearchMarkers.from.lat - st.lat) < 0.02 &&
+            Math.abs(simSearchMarkers.from.lng - st.lon) < 0.02;
+          const matchesTo =
+            simSearchMarkers?.to &&
+            Math.abs(simSearchMarkers.to.lat - st.lat) < 0.02 &&
+            Math.abs(simSearchMarkers.to.lng - st.lon) < 0.02;
+
+          if ((isEnd || st.isMajorCity) && !matchesFrom && !matchesTo) {
+            cm.bindTooltip(st.name, {
+              permanent: true,
+              direction: idx % 2 === 0 ? 'top' : 'bottom',
+              offset: [0, idx % 2 === 0 ? -6 : 6],
+              className: 'indiabus-sim-label',
+            });
+          }
+        });
+      }
+
+      if (selectedSimBusNo && lastFitSimBusRef.current !== selectedSimBusNo) {
+        lastFitSimBusRef.current = selectedSimBusNo;
+        map.fitBounds(highlightedSimPath, { padding: [50, 50], maxZoom: 10 });
+      }
+    } else if (!selectedSimBusNo) {
+      lastFitSimBusRef.current = null;
+    }
+
+    if (simVehicles.length > 0) {
+      simVehicles.forEach((v) => {
+        const isSelected = selectedSimBusNo === v.serviceNo;
+        const size = isSelected ? 30 : currentZoom >= 9 ? 24 : 20;
+        const svg = getSimBusSvgMarkup(v.type, size, isSelected);
+        const wrapStyle = isSelected
+          ? `filter:drop-shadow(0 0 6px ${SIM_TYPE_META[v.type].color});transform:translate(-50%,-50%) scale(1.1);`
+          : `filter:drop-shadow(0 1px 3px rgba(0,0,0,0.45));transform:translate(-50%,-50%);`;
+        const icon = L.divIcon({
+          className: 'indiabus-sim-marker',
+          html: `<div style="line-height:0;${wrapStyle}">${svg}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+        const marker = L.marker([v.lat, v.lng], {
+          icon,
+          zIndexOffset: isSelected ? 1000 : v.type === 'J' ? 200 : v.type === 'G' ? 100 : 50,
+        }).addTo(group);
+        marker.bindPopup(createSimVehiclePopupElement(v));
+        marker.on('click', () => onSelectSimVehicleRef.current?.(v));
+      });
+    }
+
+    if (simSearchMarkers?.from) {
+      const f = simSearchMarkers.from;
+      const pop = document.createElement('div');
+      pop.style.fontSize = '12px';
+      pop.style.fontWeight = '700';
+      pop.textContent = `From: ${f.label}`;
+      L.circleMarker([f.lat, f.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#16A34A',
+        fillOpacity: 1,
+      })
+        .bindPopup(pop)
+        .bindTooltip(`From: ${f.label}`, {
+          permanent: true,
+          direction: 'left',
+          offset: [-10, 0],
+          className: 'indiabus-sim-label',
+        })
+        .addTo(group);
+    }
+
+    if (simSearchMarkers?.to) {
+      const t = simSearchMarkers.to;
+      const pop = document.createElement('div');
+      pop.style.fontSize = '12px';
+      pop.style.fontWeight = '700';
+      pop.textContent = `To: ${t.label}`;
+      L.circleMarker([t.lat, t.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#2563EB',
+        fillOpacity: 1,
+      })
+        .bindPopup(pop)
+        .bindTooltip(`To: ${t.label}`, {
+          permanent: true,
+          direction: 'right',
+          offset: [10, 0],
+          className: 'indiabus-sim-label',
+        })
+        .addTo(group);
+    }
   }, [
     dataset,
     routes,
     stops,
     liveVehicles,
+    simVehicles,
+    selectedSimBusNo,
+    highlightedSimPath,
+    highlightedSimStops,
+    highlightedSimColor,
+    simSearchMarkers,
     selectedRouteId,
     selectedVehicleId,
     highlightedJourney,

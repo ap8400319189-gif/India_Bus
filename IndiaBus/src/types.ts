@@ -9,7 +9,7 @@ export const DATA_STATUS = {
 } as const;
 
 export type DataStatus = (typeof DATA_STATUS)[keyof typeof DATA_STATUS];
-export type TrackingStatus = 'LIVE' | 'DELAYED' | 'SCHEDULED' | 'UNAVAILABLE';
+export type TrackingStatus = 'LIVE' | 'DELAYED' | 'SCHEDULED' | 'SIMULATED' | 'UNAVAILABLE';
 export type VerificationStatus = 'VERIFIED' | 'UNVERIFIED' | 'DEMO';
 export type LatLngTuple = [number, number];
 export type TileLayerMode = 'auto' | 'osm' | 'positron' | 'dark';
