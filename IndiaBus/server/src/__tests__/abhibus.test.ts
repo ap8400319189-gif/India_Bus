@@ -134,4 +134,41 @@ describe('AbhiBus MCP search proxy', () => {
       server.close();
     }
   });
+
+  it('keys rate limiting on real visitor IP behind a single reverse proxy hop (trust proxy = 1)', async () => {
+    const app = express();
+    app.set('trust proxy', 1);
+    app.use(
+      '/api/buses',
+      createAbhiBusRouter({
+        now: () => Date.parse('2026-12-23T12:00:00Z'),
+        rateLimitMax: 1,
+        rateLimitWindowMs: 60_000,
+        fetcher: async () =>
+          new Response(
+            `event: message\ndata: ${JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              result: { content: [{ type: 'text', text: SAMPLE_MD }] },
+            })}\n`,
+            { status: 200, headers: { 'content-type': 'text/event-stream' } }
+          ),
+      })
+    );
+    const server = app.listen(0);
+    const { port } = server.address() as AddressInfo;
+    const url = `http://127.0.0.1:${port}/api/buses/search?from=Kanpur&to=Delhi&date=2026-12-24`;
+    try {
+      // Visitor A gets 200, then 429 even if spoofing left-side X-Forwarded-For
+      assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '203.0.113.1' } })).status, 200);
+      assert.equal(
+        (await fetch(url, { headers: { 'x-forwarded-for': '198.51.100.99, 203.0.113.1' } })).status,
+        429
+      );
+      // Visitor B gets its own independent bucket
+      assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '203.0.113.2' } })).status, 200);
+    } finally {
+      server.close();
+    }
+  });
 });

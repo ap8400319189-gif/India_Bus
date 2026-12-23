@@ -82,6 +82,16 @@ function getConfiguredSecrets(): (string | undefined)[] {
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // Respect a single reverse proxy hop by default so req.ip reflects the real visitor IP
+  const rawTrustProxy = process.env.TRUST_PROXY?.trim();
+  app.set(
+    'trust proxy',
+    rawTrustProxy === 'false' || rawTrustProxy === '0'
+      ? false
+      : rawTrustProxy && /^\d+$/.test(rawTrustProxy)
+      ? Number(rawTrustProxy)
+      : 1
+  );
 
   // Basic security headers
   app.use((_req, res, next) => {
