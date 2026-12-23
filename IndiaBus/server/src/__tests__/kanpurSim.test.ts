@@ -136,9 +136,13 @@ describe('Kanpur timetable simulation engine', () => {
     const lucknow = dataset.stopMap.get('lucknow')!;
     const unnao = dataset.stopMap.get('unnao')!;
 
-    // Search Unnao -> Lucknow at 10:00 IST: should only include trips travelling Unnao -> Lucknow ahead of Unnao
+    // Search Unnao -> Lucknow at 10:00 IST: returns running matches AND 3 upcoming services ordered by boarding time
     const res = searchCorridorBuses(dataset, istDate('2026-12-23', '10:00:00'), unnao, lucknow);
     assert.ok(res.matches.length > 0);
+    assert.equal(res.upcoming.length, 3);
+    assert.ok(res.upcoming.every((u) => u.running === false && u.statusLabel === 'not yet running'));
+    assert.ok(res.upcoming[0].boardingWaitMin <= res.upcoming[1].boardingWaitMin);
+    assert.ok(res.upcoming[1].boardingWaitMin <= res.upcoming[2].boardingWaitMin);
     for (const m of res.matches) {
       assert.ok(m.fromRoadKmApprox <= 15);
       assert.ok((m.toRoadKmApprox ?? 999) <= 15);
@@ -161,6 +165,25 @@ describe('Kanpur timetable simulation engine', () => {
     // Sorted chronologically
     assert.ok(nightRes.upcoming[0].boardingWaitMin <= nightRes.upcoming[1].boardingWaitMin);
     assert.ok(nightRes.upcoming[1].boardingWaitMin <= nightRes.upcoming[2].boardingWaitMin);
+  });
+
+  it('always returns next 3 departing-later services alongside running matches (Kanpur to Lucknow at 12:35 IST includes 10026)', () => {
+    const kanpur = dataset.stopMap.get('kanpur')!;
+    const lucknow = dataset.stopMap.get('lucknow')!;
+    const res = searchCorridorBuses(dataset, istDate('2026-12-23', '12:35:00'), kanpur, lucknow);
+
+    assert.ok(res.matches.length > 0, 'Expected running Kanpur -> Lucknow matches at 12:35 IST');
+    assert.equal(res.upcoming.length, 3, 'Expected next 3 not-yet-departed services alongside running matches');
+    assert.ok(res.upcoming.every((u) => u.running === false && u.statusLabel === 'not yet running'));
+    assert.ok(
+      res.upcoming.some((u) => u.serviceNo === '10026'),
+      `Expected service 10026 (12:40 IST) in departing later list, got: ${res.upcoming.map((u) => u.serviceNo).join(', ')}`
+    );
+    assert.ok(res.upcoming[0].boardingWaitMin <= res.upcoming[1].boardingWaitMin);
+    assert.ok(res.upcoming[1].boardingWaitMin <= res.upcoming[2].boardingWaitMin);
+    // Ensure departing-later trips are distinct from running matches
+    const runningIds = new Set(res.matches.map((m) => m.serviceNo));
+    assert.ok(res.upcoming.every((u) => !runningIds.has(u.serviceNo)));
   });
 
   it('produces identical results when process TZ is not Asia/Kolkata', () => {

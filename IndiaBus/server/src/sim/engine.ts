@@ -460,7 +460,7 @@ export function searchCorridorBuses(
 ): { matches: SimSearchMatch[]; upcoming: SimUpcomingTrip[]; serverTime: SimServerTime } {
   const serverTime = getIstTimeInfo(clock);
   const matches: SimSearchMatch[] = [];
-  const upcomingCandidates: SimUpcomingTrip[] = [];
+  const upcomingCandidates: Array<{ exactBoardingWait: number; trip: SimUpcomingTrip }> = [];
 
   // Cache directional stop arrays per route+direction+factor for fast search
   const stopsCache = new Map<string, SimDirectionalStop[]>();
@@ -536,42 +536,45 @@ export function searchCorridorBuses(
       const diffToday = bus.depart_min - serverTime.minutesOfDay;
       const dayShift = diffToday > 0 ? 0 : 1440;
       const waitToDepartMin = diffToday > 0 ? diffToday : diffToday + 1440;
+      const exactBoardingWait = waitToDepartMin + fromProj.offsetMin;
       const boardingAbsMin = dayShift + bus.depart_min + fromProj.offsetMin;
       const destAbsMin = toProj ? dayShift + bus.depart_min + toProj.offsetMin : null;
 
       upcomingCandidates.push({
-        serviceNo: bus.bus_no,
-        bus_no: bus.bus_no,
-        type: bus.type,
-        typeLabel: dataset.types[bus.type],
-        route_no: bus.route_no,
-        routeName: route.name,
-        viaStops: route.viaStops,
-        from: bus.from,
-        to: bus.to,
-        depart: bus.depart,
-        arrive: bus.arrive,
-        running: false,
-        statusLabel: 'not yet running',
-        waitToDepartMin: Math.round(waitToDepartMin),
-        boardingWaitMin: Math.round(waitToDepartMin + fromProj.offsetMin),
-        boardingTime: formatHHMMWithDayOffset(boardingAbsMin),
-        fromRoadKmApprox: Number(fromProj.distKm.toFixed(1)),
-        toRoadKmApprox: toProj ? Number(toProj.distKm.toFixed(1)) : null,
-        destArrivalTime: destAbsMin !== null ? formatHHMMWithDayOffset(destAbsMin) : null,
-        trackingStatus: SIMULATED_TRACKING_STATUS,
-        simulated: true,
+        exactBoardingWait,
+        trip: {
+          serviceNo: bus.bus_no,
+          bus_no: bus.bus_no,
+          type: bus.type,
+          typeLabel: dataset.types[bus.type],
+          route_no: bus.route_no,
+          routeName: route.name,
+          viaStops: route.viaStops,
+          from: bus.from,
+          to: bus.to,
+          depart: bus.depart,
+          arrive: bus.arrive,
+          running: false,
+          statusLabel: 'not yet running',
+          waitToDepartMin: Math.round(waitToDepartMin),
+          boardingWaitMin: Math.round(exactBoardingWait),
+          boardingTime: formatHHMMWithDayOffset(boardingAbsMin),
+          fromRoadKmApprox: Number(fromProj.distKm.toFixed(1)),
+          toRoadKmApprox: toProj ? Number(toProj.distKm.toFixed(1)) : null,
+          destArrivalTime: destAbsMin !== null ? formatHHMMWithDayOffset(destAbsMin) : null,
+          trackingStatus: SIMULATED_TRACKING_STATUS,
+          simulated: true,
+        },
       });
     }
   }
 
   matches.sort((a, b) => a.remainingKmApprox - b.remainingKmApprox || a.etaToBoardingMin - b.etaToBoardingMin);
 
-  let upcoming: SimUpcomingTrip[] = [];
-  if (matches.length === 0) {
-    upcomingCandidates.sort((a, b) => a.boardingWaitMin - b.boardingWaitMin || a.waitToDepartMin - b.waitToDepartMin);
-    upcoming = upcomingCandidates.slice(0, 3);
-  }
+  upcomingCandidates.sort(
+    (a, b) => a.exactBoardingWait - b.exactBoardingWait || a.trip.waitToDepartMin - b.trip.waitToDepartMin
+  );
+  const upcoming: SimUpcomingTrip[] = upcomingCandidates.slice(0, 3).map((c) => c.trip);
 
   return { matches, upcoming, serverTime };
 }

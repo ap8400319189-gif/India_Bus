@@ -426,92 +426,109 @@ export function KanpurSimPanel({
         )}
 
         {searchResult && (
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2.5 pt-1">
             <div className="text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>
               {searchResult.fromPlace.label}
               {searchResult.toPlace ? ` → ${searchResult.toPlace.label}` : ''} •{' '}
               {searchResult.distanceNote}
             </div>
+
             {searchResult.matches.length > 0 ? (
-              <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
-                {searchResult.matches.slice(0, 12).map((m) => (
-                  <button
-                    key={m.serviceNo}
-                    type="button"
-                    onClick={() => onSelectBus(m.serviceNo)}
-                    className="w-full text-left p-2.5 rounded-xl border cursor-pointer transition-colors"
-                    style={{
-                      backgroundColor: selectedBusNo === m.serviceNo ? 'var(--sim-soft)' : 'var(--bg-muted)',
-                      borderColor: selectedBusNo === m.serviceNo ? 'var(--sim)' : 'var(--border-color)',
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono-num text-xs font-bold min-w-0" style={{ color: 'var(--text-primary)' }}>
-                        <SimBusIcon type={m.type} size={15} />
-                        <span className="truncate">Service no. {m.serviceNo}</span>
-                      </span>
-                      <span className="font-mono-num text-[10px] font-bold shrink-0" style={{ color: 'var(--sim)' }}>
-                        ~{m.etaToBoardingMin} min
-                      </span>
-                    </div>
-                    <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                      {m.from} → {m.to}
-                      {m.viaStops.length > 0 && (
-                        <span style={{ color: 'var(--text-secondary)' }}> • Route {m.route_no}</span>
-                      )}
-                    </div>
-                    <div className="text-[10px] font-mono-num mt-0.5 flex flex-wrap gap-x-2" style={{ color: 'var(--text-secondary)' }}>
-                      <span>~{m.remainingKmApprox} km away</span>
-                      <span>~{m.fromRoadKmApprox} km from road</span>
-                      <span>Board {m.boardingTime}</span>
-                      {m.destArrivalTime && <span>Dest {m.destArrivalTime}</span>}
-                    </div>
-                  </button>
-                ))}
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>
+                  Running now ({searchResult.matches.length})
+                </div>
+                <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                  {searchResult.matches.slice(0, 12).map((m) => (
+                    <button
+                      key={m.serviceNo}
+                      type="button"
+                      onClick={() => onSelectBus(m.serviceNo)}
+                      className="w-full text-left p-2.5 rounded-xl border cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: selectedBusNo === m.serviceNo ? 'var(--sim-soft)' : 'var(--bg-muted)',
+                        borderColor: selectedBusNo === m.serviceNo ? 'var(--sim)' : 'var(--border-color)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono-num text-xs font-bold min-w-0" style={{ color: 'var(--text-primary)' }}>
+                          <SimBusIcon type={m.type} size={15} />
+                          <span className="truncate">Service no. {m.serviceNo}</span>
+                        </span>
+                        <span className="font-mono-num text-[10px] font-bold shrink-0" style={{ color: 'var(--sim)' }}>
+                          ~{m.etaToBoardingMin} min
+                        </span>
+                      </div>
+                      <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                        {m.from} → {m.to}
+                        {m.viaStops.length > 0 && (
+                          <span style={{ color: 'var(--text-secondary)' }}> • Route {m.route_no}</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] font-mono-num mt-0.5 flex flex-wrap gap-x-2" style={{ color: 'var(--text-secondary)' }}>
+                        <span>~{m.remainingKmApprox} km away</span>
+                        <span>~{m.fromRoadKmApprox} km from road</span>
+                        <span>Board {m.boardingTime}</span>
+                        {m.destArrivalTime && <span>Dest {m.destArrivalTime}</span>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
-              <div className="surface-muted p-2.5 space-y-2">
-                <div className="text-[11px] font-bold" style={{ color: 'var(--text-primary)' }}>
+              <div className="surface-muted p-2.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <div className="font-bold" style={{ color: 'var(--text-primary)' }}>
                   No running buses match right now.
                 </div>
-                {searchResult.upcoming.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <div className="text-[10px] font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
-                      Next {searchResult.upcoming.length} scheduled (not yet running)
-                    </div>
-                    {searchResult.upcoming.map((u) => (
-                      <button
-                        key={u.serviceNo}
-                        type="button"
-                        onClick={() => onSelectBus(u.serviceNo)}
-                        className="w-full text-left p-2 rounded-lg border cursor-pointer"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          borderColor: 'var(--border-color)',
-                        }}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="inline-flex items-center gap-1.5 font-mono-num font-bold" style={{ color: 'var(--text-primary)' }}>
-                            <SimBusIcon type={u.type} size={14} />
-                            Service no. {u.serviceNo}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase" style={{ color: 'var(--sim)' }}>
-                            <Clock className="w-3 h-3" />
-                            not yet running
-                          </span>
-                        </div>
-                        <div className="text-[10px] mt-0.5 font-mono-num" style={{ color: 'var(--text-secondary)' }}>
-                          {u.from} → {u.to} • Board {u.boardingTime}
-                          {u.destArrivalTime ? ` • Dest ${u.destArrivalTime}` : ''}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                {searchResult.upcoming.length === 0 && (
+                  <div className="mt-1">
                     No routes pass within {searchResult.maxCorridorKm} km of these places.
                   </div>
                 )}
+              </div>
+            )}
+
+            {searchResult.upcoming.length > 0 && (
+              <div className="surface-muted p-2.5 space-y-1.5" aria-label="Departing later">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--text-primary)' }}>
+                    Departing later
+                  </div>
+                  <div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                    Ordered by boarding time
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  {searchResult.upcoming.map((u) => (
+                    <button
+                      key={u.serviceNo}
+                      type="button"
+                      onClick={() => onSelectBus(u.serviceNo)}
+                      className="w-full text-left p-2 rounded-lg border cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: selectedBusNo === u.serviceNo ? 'var(--sim-soft)' : 'var(--bg-card)',
+                        borderColor: selectedBusNo === u.serviceNo ? 'var(--sim)' : 'var(--border-color)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-mono-num font-bold min-w-0" style={{ color: 'var(--text-primary)' }}>
+                          <SimBusIcon type={u.type} size={14} />
+                          <span className="truncate">Service no. {u.serviceNo}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase shrink-0" style={{ color: 'var(--sim)' }}>
+                          <Clock className="w-3 h-3" />
+                          not yet running
+                        </span>
+                      </div>
+                      <div className="text-[10px] mt-0.5 font-mono-num flex flex-wrap gap-x-2" style={{ color: 'var(--text-secondary)' }}>
+                        <span>{u.from} → {u.to}</span>
+                        <span>Board {u.boardingTime}</span>
+                        <span>Depart {u.depart}</span>
+                        {u.destArrivalTime && <span>Dest {u.destArrivalTime}</span>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
