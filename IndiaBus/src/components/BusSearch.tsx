@@ -60,7 +60,13 @@ export function todayInIst(): string {
   }).format(new Date());
 }
 
-export function BusSearch({ preset }: { preset?: BusSearchPreset | null }) {
+export function BusSearch({
+  preset,
+  onSearchSubmit,
+}: {
+  preset?: BusSearchPreset | null;
+  onSearchSubmit?: (params: { from: string; to: string; date: string }) => void;
+}) {
   const minDate = todayInIst();
   const [from, setFrom] = useState<string>(preset?.from || '');
   const [to, setTo] = useState<string>(preset?.to || '');
@@ -126,6 +132,11 @@ export function BusSearch({ preset }: { preset?: BusSearchPreset | null }) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const src = from.trim();
+    const dst = to.trim();
+    if (src.length >= 2 && dst.length >= 2 && src.toLowerCase() !== dst.toLowerCase()) {
+      onSearchSubmit?.({ from: src, to: dst, date });
+    }
     void runSearch(1);
   };
 
