@@ -92,7 +92,7 @@ export function StopAutocomplete({
     <div className="relative">
       <label
         htmlFor={id}
-        className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+        className="block text-xs font-medium mb-1"
         style={{ color: 'var(--text-secondary)' }}
       >
         {label}

@@ -72,7 +72,7 @@ function createRoutePopupElement(rt: GtfsRoute, pointCount: number): HTMLElement
   title.style.fontWeight = '800';
   title.style.fontSize = '13px';
   title.style.color = 'var(--text-primary)';
-  title.textContent = `${rt.route_short_name} • ${rt.route_long_name}`;
+  title.textContent = `${rt.route_short_name} — ${rt.route_long_name}`;
 
   const op = document.createElement('div');
   op.style.fontSize = '11px';
@@ -87,7 +87,7 @@ function createRoutePopupElement(rt: GtfsRoute, pointCount: number): HTMLElement
   meta.style.fontFamily = "'JetBrains Mono', monospace";
   const parts = [`${pointCount} pts`, rt.verificationStatus];
   if (typeof rt.distanceKm === 'number') parts.push(`${rt.distanceKm.toFixed(1)} km`);
-  meta.textContent = parts.join(' • ');
+  meta.textContent = parts.join(', ');
 
   wrap.append(title, op, meta);
   return wrap;
@@ -134,7 +134,7 @@ function createVehiclePopupElement(v: LiveVehicleObservation): HTMLElement {
   title.style.fontWeight = '800';
   title.style.fontSize = '13px';
   title.style.color = 'var(--text-primary)';
-  title.textContent = v.routeShortName ? `${v.routeShortName} • ${v.vehicleId}` : v.vehicleId;
+  title.textContent = v.routeShortName ? `${v.routeShortName} — ${v.vehicleId}` : v.vehicleId;
 
   const badge = document.createElement('span');
   badge.style.fontSize = '9px';
@@ -152,7 +152,7 @@ function createVehiclePopupElement(v: LiveVehicleObservation): HTMLElement {
   meta.style.color = 'var(--text-secondary)';
   meta.style.marginTop = '4px';
   meta.textContent = `Updated ${formatFreshness(v.freshnessSec)}${
-    typeof v.speedMps === 'number' ? ` • ${(v.speedMps * 3.6).toFixed(0)} km/h` : ''
+    typeof v.speedMps === 'number' ? `, ${(v.speedMps * 3.6).toFixed(0)} km/h` : ''
   }`;
 
   wrap.append(header, meta);
@@ -199,7 +199,7 @@ function createSimVehiclePopupElement(v: SimVehiclePosition): HTMLElement {
   cat.style.fontWeight = '700';
   cat.style.color = SIM_TYPE_META[v.type].color;
   cat.style.marginTop = '3px';
-  cat.textContent = `${v.typeLabel} • Route ${v.route_no}`;
+  cat.textContent = `${v.typeLabel}, Route ${v.route_no}`;
 
   const dir = document.createElement('div');
   dir.style.fontSize = '11px';
@@ -553,12 +553,11 @@ export function IndiaBusMap({
             typeof v.bearing === 'number'
               ? `<span style="display:inline-block;margin-left:3px;transform:rotate(${Math.round(v.bearing)}deg);font-size:9px;line-height:1;">▲</span>`
               : '';
-          const scale = isSelected ? 'scale(1.15)' : 'scale(1)';
-          const ring = isSelected ? 'box-shadow:0 0 0 3px rgba(59,130,246,0.45),0 4px 12px rgba(0,0,0,0.35);' : 'box-shadow:0 2px 8px rgba(0,0,0,0.28);';
+          const ring = isSelected ? 'box-shadow:0 0 0 2px #2563EB;' : '';
 
           const icon = L.divIcon({
             className: 'indiabus-marker-wrap',
-            html: `<div style="background:${fill};color:#fff;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;padding:3px 7px;border-radius:9999px;border:2px solid ${isDark ? '#0B1220' : '#FFFFFF'};${ring}white-space:nowrap;display:inline-flex;align-items:center;transform:translate(-50%,-50%) ${scale};">${escapeHtml(
+            html: `<div style="background:${fill};color:#fff;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;padding:3px 7px;border-radius:9999px;border:2px solid ${isDark ? '#0B1220' : '#FFFFFF'};${ring}white-space:nowrap;display:inline-flex;align-items:center;transform:translate(-50%,-50%);">${escapeHtml(
               label
             )}${arrow}</div>`,
             iconSize: [0, 0],
@@ -642,7 +641,7 @@ export function IndiaBusMap({
           pop.style.fontSize = '11px';
           pop.style.fontWeight = st.isMajorCity || isEnd ? '800' : '600';
           pop.style.color = 'var(--text-primary)';
-          pop.textContent = `${st.name} • ${st.scheduledTime} IST (sample)`;
+          pop.textContent = `${st.name}, ${st.scheduledTime} IST (sample)`;
           cm.bindPopup(pop);
 
           const matchesFrom =
@@ -679,8 +678,8 @@ export function IndiaBusMap({
         const size = isSelected ? 30 : currentZoom >= 9 ? 24 : 20;
         const svg = getSimBusSvgMarkup(v.type, size, isSelected);
         const wrapStyle = isSelected
-          ? `filter:drop-shadow(0 0 6px ${SIM_TYPE_META[v.type].color});transform:translate(-50%,-50%) scale(1.1);`
-          : `filter:drop-shadow(0 1px 3px rgba(0,0,0,0.45));transform:translate(-50%,-50%);`;
+          ? 'transform:translate(-50%,-50%);'
+          : 'transform:translate(-50%,-50%);';
         const icon = L.divIcon({
           className: 'indiabus-sim-marker',
           html: `<div style="line-height:0;${wrapStyle}">${svg}</div>`,

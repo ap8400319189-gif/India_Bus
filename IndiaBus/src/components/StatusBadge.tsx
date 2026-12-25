@@ -44,21 +44,21 @@ export function TrackingStatusPill({
   const s = styles[status];
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase font-mono-num"
+      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase font-mono-num whitespace-nowrap shrink-0"
       style={{ backgroundColor: s.bg, color: s.color }}
     >
       {status === 'SIMULATED' ? (
         <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
       ) : (
         <span
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${status === 'LIVE' ? 'animate-pulse' : ''}`}
+          className="w-1.5 h-1.5 rounded-full shrink-0"
           style={{ backgroundColor: s.dot }}
           aria-hidden="true"
         />
       )}
       <span>{s.label}</span>
       {typeof freshnessSec === 'number' && (status === 'LIVE' || status === 'DELAYED') && (
-        <span className="opacity-80">• {formatFreshness(freshnessSec)}</span>
+        <span className="opacity-80">{formatFreshness(freshnessSec)}</span>
       )}
     </span>
   );
@@ -98,7 +98,7 @@ export function StatusBadge({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <span
-        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase"
+        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase whitespace-nowrap shrink-0"
         style={{ color, backgroundColor: bg }}
       >
         <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />

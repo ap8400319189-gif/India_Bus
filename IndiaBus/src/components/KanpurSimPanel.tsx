@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Route,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { StopAutocomplete } from './StopAutocomplete';
@@ -429,7 +428,7 @@ export function KanpurSimPanel({
           <div className="space-y-2.5 pt-1">
             <div className="text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>
               {searchResult.fromPlace.label}
-              {searchResult.toPlace ? ` → ${searchResult.toPlace.label}` : ''} •{' '}
+              {searchResult.toPlace ? ` → ${searchResult.toPlace.label}` : ''},{' '}
               {searchResult.distanceNote}
             </div>
 
@@ -462,7 +461,7 @@ export function KanpurSimPanel({
                       <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-primary)' }}>
                         {m.from} → {m.to}
                         {m.viaStops.length > 0 && (
-                          <span style={{ color: 'var(--text-secondary)' }}> • Route {m.route_no}</span>
+                          <span style={{ color: 'var(--text-secondary)' }}>, Route {m.route_no}</span>
                         )}
                       </div>
                       <div className="text-[10px] font-mono-num mt-0.5 flex flex-wrap gap-x-2" style={{ color: 'var(--text-secondary)' }}>
@@ -601,7 +600,6 @@ export function KanpurSimPanel({
               color: typeFilter === 'J' ? SIM_TYPE_META.J.color : 'var(--text-primary)',
             }}
           >
-            <Sparkles className="w-3 h-3" />
             <span>Janrath now</span>
           </button>
         </div>
@@ -690,7 +688,7 @@ export function KanpurSimPanel({
                     {v.from} → {v.to}
                   </div>
                   <div className="text-[10px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                    Next: {v.nextStop} (~{v.minutesToNext} min sched.) • {v.depart}–{v.arrive}
+                    Next: {v.nextStop} (~{v.minutesToNext} min sched.), {v.depart}–{v.arrive}
                   </div>
                 </button>
               );
