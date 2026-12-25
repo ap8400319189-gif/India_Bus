@@ -219,22 +219,19 @@ export function AdminDashboardPage({
       {/* Backend Connection & Status */}
       <div className="surface-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Activity className="w-5 h-5" style={{ color: backendError ? 'var(--danger)' : 'var(--success)' }} />
-            <div>
-              <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-                Backend API Status ({API_BASE || 'Same-Origin /api Proxy'})
-              </h2>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                {backendError
-                  ? `Offline: ${backendError}`
-                  : backendHealth
-                  ? `Healthy • Synced feeds: ${backendHealth.syncedFeedsCount} • Supabase sync: ${
-                      backendHealth.supabase.enabled ? 'Enabled' : backendHealth.supabase.configured ? 'Configured (disabled)' : 'Not configured'
-                    } • Delhi OTD key: ${backendHealth.delhiOtdConfigured ? 'Configured' : 'Using public mirror'}`
-                  : 'Checking…'}
-              </p>
-            </div>
+          <div>
+            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+              Backend API Status ({API_BASE || 'Same-Origin /api Proxy'})
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              {backendError
+                ? `Offline: ${backendError}`
+                : backendHealth
+                ? `Healthy. Synced feeds: ${backendHealth.syncedFeedsCount}. Supabase sync: ${
+                    backendHealth.supabase.enabled ? 'Enabled' : backendHealth.supabase.configured ? 'Configured (disabled)' : 'Not configured'
+                  }. Delhi OTD key: ${backendHealth.delhiOtdConfigured ? 'Configured' : 'Using public mirror'}.`
+                : 'Checking…'}
+            </p>
           </div>
           <button type="button" onClick={onRefreshBackend} className="ui-btn px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
@@ -242,10 +239,10 @@ export function AdminDashboardPage({
         </div>
 
         {/* Backend GTFS Sync form */}
-        <div className="surface-muted p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+        <div className="pt-4 border-t grid grid-cols-1 md:grid-cols-3 gap-3 items-end" style={{ borderColor: 'var(--border-color)' }}>
           <div>
-            <label htmlFor="backend-sync-feed" className="block text-[11px] font-bold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>
-              Sync Feed to Backend
+            <label htmlFor="backend-sync-feed" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Sync feed to backend
             </label>
             <select
               id="backend-sync-feed"
@@ -255,15 +252,15 @@ export function AdminDashboardPage({
             >
               {(catalog?.coveredBusFeeds || []).filter((f) => f.hasStaticFeed).map((f) => (
                 <option key={f.id} value={f.id}>
-                  {f.hasLiveFeed ? '🟢 ' : ''}{f.name} ({f.id})
+                  {f.name} ({f.id}){f.hasLiveFeed ? ' — Live' : ''}
                 </option>
               ))}
               {!catalog && <option value="delhi">delhi</option>}
             </select>
           </div>
           <div>
-            <label htmlFor="admin-key-input" className="block text-[11px] font-bold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>
-              Admin Key (memory-only, shared across tabs)
+            <label htmlFor="admin-key-input" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Admin key (memory only, shared across tabs)
             </label>
             <div className="flex gap-2">
               <input

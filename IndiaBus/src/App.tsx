@@ -165,9 +165,9 @@ export default function App() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-main)', color: 'var(--text-primary)' }}>
       {/* Header / Navbar */}
       <header
-        className="sticky top-0 z-50 border-b backdrop-blur-md"
+        className="sticky top-0 z-50 border-b"
         style={{
-          backgroundColor: isDark ? 'rgba(17, 24, 39, 0.9)' : 'rgba(255, 255, 255, 0.9)',
+          backgroundColor: 'var(--bg-secondary)',
           borderColor: 'var(--border-color)',
         }}
       >
@@ -177,19 +177,14 @@ export default function App() {
             className="flex items-center gap-2.5 text-left no-underline shrink-0"
           >
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-white"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              <Bus className="w-5 h-5" />
+              <Bus className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-lg font-extrabold tracking-tight leading-none" style={{ color: 'var(--text-primary)' }}>
-                India<span style={{ color: 'var(--accent)' }}>Bus</span>
-              </div>
-              <div className="text-[10px] font-semibold uppercase tracking-widest mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                Live Transit Network
-              </div>
-            </div>
+            <span className="text-lg font-bold leading-none" style={{ color: 'var(--text-primary)' }}>
+              IndiaBus
+            </span>
           </Link>
 
           <nav className="hidden lg:flex items-center gap-1" aria-label="Main navigation">
@@ -386,20 +381,17 @@ export default function App() {
 
       <footer className="border-t mt-8" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-secondary)' }}>
         <div
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs"
           style={{ color: 'var(--text-secondary)' }}
         >
-          <div className="flex items-center gap-2">
-            <Bus className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span className="font-bold" style={{ color: 'var(--text-primary)' }}>IndiaBus</span>
-            <span>•</span>
-            <span>Public Transport Discovery, GTFS-RT Tracking &amp; RAPTOR Routing</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>IndiaBus</span>
+            <span>Public bus tracking, schedules, and journey planning across India.</span>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span>Map © OpenStreetMap contributors</span>
-            <span>•</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>Map data © OpenStreetMap contributors</span>
             <span>
-              Catalog &amp; live mirrors via{' '}
+              Catalog and live mirrors via{' '}
               <a
                 href="https://github.com/reclaimchennai/India_GTFS"
                 target="_blank"
@@ -410,8 +402,6 @@ export default function App() {
                 reclaim.city
               </a>
             </span>
-            <span>•</span>
-            <span>Zero Synthetic GPS Policy</span>
           </div>
         </div>
       </footer>

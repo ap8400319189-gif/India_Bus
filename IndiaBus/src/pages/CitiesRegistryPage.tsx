@@ -123,143 +123,156 @@ export function CitiesRegistryPage({
       )}
 
       {feeds.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredFeeds.map((f) => {
-            const rt = statusById.get(f.id);
-            const safeUrl = f.sourceUrl ? sanitizeHttpUrl(f.sourceUrl) : null;
-            const isSynced = syncedSet.has(f.id);
-            return (
-              <div key={f.id} className="surface-card p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="text-base font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                        {f.name}
-                      </h2>
-                      <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{f.state}</p>
-                    </div>
-                    <TrackingStatusPill
-                      status={
-                        f.hasLiveFeed
-                          ? rt?.trackingStatus || 'UNAVAILABLE'
-                          : f.hasStaticFeed
-                          ? 'SCHEDULED'
-                          : 'UNAVAILABLE'
-                      }
-                    />
-                  </div>
-
-                  <div className="surface-muted p-3 text-xs space-y-1">
-                    <div>
-                      <span style={{ color: 'var(--text-secondary)' }}>Agencies: </span>
-                      <strong style={{ color: 'var(--text-primary)' }}>{f.agencies.join(', ') || f.name}</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-secondary)' }}>License: </span>
-                      <span style={{ color: 'var(--text-primary)' }}>{f.license}</span>
-                    </div>
-                    <div className="font-mono-num" style={{ color: 'var(--text-secondary)' }}>
-                      {f.routesCount !== null ? `${f.routesCount.toLocaleString()} routes` : 'No static zip'}
-                      {f.stopsCount !== null ? ` • ${f.stopsCount.toLocaleString()} stops` : ''}
-                      {rt?.vehicles !== null && rt?.vehicles !== undefined
-                        ? ` • ${rt.vehicles.toLocaleString()} ${
-                            rt.trackingStatus === 'LIVE'
-                              ? 'live buses'
-                              : rt.trackingStatus === 'DELAYED'
-                              ? 'delayed/stale buses'
-                              : 'vehicles'
-                          }`
-                        : ''}
-                    </div>
-                    {f.isMixedMode && (
-                      <div className="text-[11px]" style={{ color: 'var(--warning)' }}>
-                        Multi-mode archive (IndiaBus filters bus routes only)
+        <div className="overflow-x-auto border-t" style={{ borderColor: 'var(--border-color)' }}>
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+                <th className="py-2.5 pr-4 font-medium">Feed</th>
+                <th className="py-2.5 pr-4 font-medium">Status</th>
+                <th className="py-2.5 pr-4 font-medium hidden md:table-cell">Agencies &amp; license</th>
+                <th className="py-2.5 pr-4 font-medium text-right hidden sm:table-cell">Coverage</th>
+                <th className="py-2.5 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredFeeds.map((f) => {
+                const rt = statusById.get(f.id);
+                const safeUrl = f.sourceUrl ? sanitizeHttpUrl(f.sourceUrl) : null;
+                const isSynced = syncedSet.has(f.id);
+                return (
+                  <tr key={f.id} className="border-b align-top" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-3 pr-4">
+                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{f.name}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{f.state}</div>
+                      {f.isMixedMode && (
+                        <div className="text-[11px] mt-0.5" style={{ color: 'var(--warning)' }}>
+                          Multi-mode archive (bus routes only)
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <TrackingStatusPill
+                        status={
+                          f.hasLiveFeed
+                            ? rt?.trackingStatus || 'UNAVAILABLE'
+                            : f.hasStaticFeed
+                            ? 'SCHEDULED'
+                            : 'UNAVAILABLE'
+                        }
+                      />
+                    </td>
+                    <td className="py-3 pr-4 text-xs hidden md:table-cell">
+                      <div style={{ color: 'var(--text-primary)' }}>{f.agencies.join(', ') || f.name}</div>
+                      <div style={{ color: 'var(--text-secondary)' }}>{f.license}</div>
+                    </td>
+                    <td className="py-3 pr-4 text-right text-xs font-mono-num hidden sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                      <div>{f.routesCount !== null ? `${f.routesCount.toLocaleString()} routes` : 'No static zip'}</div>
+                      {f.stopsCount !== null && <div>{f.stopsCount.toLocaleString()} stops</div>}
+                      {rt?.vehicles !== null && rt?.vehicles !== undefined && (
+                        <div style={{ color: 'var(--text-primary)' }}>
+                          {rt.vehicles.toLocaleString()}{' '}
+                          {rt.trackingStatus === 'LIVE'
+                            ? 'live'
+                            : rt.trackingStatus === 'DELAYED'
+                            ? 'delayed'
+                            : 'vehicles'}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 text-right">
+                      <div className="inline-flex flex-wrap justify-end items-center gap-2">
+                        {safeUrl && (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-medium inline-flex items-center gap-1 underline"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <span>Source</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        {f.hasStaticFeed && (
+                          <button
+                            type="button"
+                            disabled={syncingId === f.id}
+                            onClick={() => void handleSync(f.id)}
+                            className="ui-btn px-2.5 py-1 text-xs font-medium inline-flex items-center gap-1"
+                            style={{ color: isSynced ? 'var(--success)' : 'var(--accent)' }}
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>{syncingId === f.id ? 'Syncing…' : isSynced ? 'Synced' : 'Sync'}</span>
+                          </button>
+                        )}
+                        <Link
+                          to={`/live-map?city=${encodeURIComponent(f.id)}`}
+                          className="ui-btn-primary px-2.5 py-1 text-xs no-underline"
+                        >
+                          Open map
+                        </Link>
                       </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {safeUrl && (
-                      <a
-                        href={safeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="ui-btn px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1 no-underline"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <span>Source</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                    {f.hasStaticFeed && (
-                      <button
-                        type="button"
-                        disabled={syncingId === f.id}
-                        onClick={() => void handleSync(f.id)}
-                        className="ui-btn px-2.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1"
-                        style={{ color: isSynced ? 'var(--success)' : 'var(--accent)' }}
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>{syncingId === f.id ? 'Syncing…' : isSynced ? 'Synced' : 'Sync'}</span>
-                      </button>
-                    )}
-                  </div>
-                  <Link
-                    to={`/live-map?city=${encodeURIComponent(f.id)}`}
-                    className="ui-btn-primary px-3 py-1.5 text-xs no-underline"
-                  >
-                    Open Map
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {cities.map((city) => {
-            const cityRoutes = dataset.routes.filter((r) => r.cityId === city.id).length;
-            const cityStops = dataset.stops.filter((s) => s.cityId === city.id).length;
-            const safeSourceUrl = sanitizeHttpUrl(city.sourceUrl);
-            return (
-              <div key={city.id} className="surface-card p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{city.name}</h2>
-                      <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{city.state}</p>
-                    </div>
-                    <StatusBadge status={city.status} verification={city.verificationStatus} />
-                  </div>
-                  <div className="surface-muted p-3 text-xs space-y-1">
-                    <div><span style={{ color: 'var(--text-secondary)' }}>Operator: </span><strong>{city.operator}</strong></div>
-                    <div><span style={{ color: 'var(--text-secondary)' }}>Dataset: </span>{city.datasetType}</div>
-                    <div><span style={{ color: 'var(--text-secondary)' }}>Freshness: </span>{city.dataFreshness}</div>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-num text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    {cityRoutes} local routes • {cityStops} local stops
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {safeSourceUrl && (
-                      <a href={safeSourceUrl} target="_blank" rel="noopener noreferrer" className="ui-btn px-2.5 py-1.5 text-xs no-underline inline-flex items-center gap-1">
-                        Source <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                    <Link
-                      to={`/live-map?city=${encodeURIComponent(city.id)}`}
-                      className="ui-btn-primary px-3 py-1.5 text-xs no-underline"
-                    >
-                      View Map
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="overflow-x-auto border-t" style={{ borderColor: 'var(--border-color)' }}>
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+                <th className="py-2.5 pr-4 font-medium">City</th>
+                <th className="py-2.5 pr-4 font-medium">Status</th>
+                <th className="py-2.5 pr-4 font-medium hidden md:table-cell">Operator &amp; freshness</th>
+                <th className="py-2.5 pr-4 font-medium text-right hidden sm:table-cell">Local data</th>
+                <th className="py-2.5 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cities.map((city) => {
+                const cityRoutes = dataset.routes.filter((r) => r.cityId === city.id).length;
+                const cityStops = dataset.stops.filter((s) => s.cityId === city.id).length;
+                const safeSourceUrl = sanitizeHttpUrl(city.sourceUrl);
+                return (
+                  <tr key={city.id} className="border-b align-top" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-3 pr-4">
+                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{city.name}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{city.state}</div>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <StatusBadge status={city.status} verification={city.verificationStatus} />
+                    </td>
+                    <td className="py-3 pr-4 text-xs hidden md:table-cell">
+                      <div style={{ color: 'var(--text-primary)' }}>{city.operator}</div>
+                      <div style={{ color: 'var(--text-secondary)' }}>{city.dataFreshness}</div>
+                    </td>
+                    <td className="py-3 pr-4 text-right text-xs font-mono-num hidden sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                      <div>{cityRoutes} routes</div>
+                      <div>{cityStops} stops</div>
+                    </td>
+                    <td className="py-3 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        {safeSourceUrl && (
+                          <a href={safeSourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs underline inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                            Source <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        <Link
+                          to={`/live-map?city=${encodeURIComponent(city.id)}`}
+                          className="ui-btn-primary px-2.5 py-1 text-xs no-underline"
+                        >
+                          Open map
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

@@ -187,8 +187,8 @@ export function NearbyStopsPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-3 max-h-[520px] overflow-y-auto pr-1">
-          <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-            {mapStops.length} Stop{mapStops.length === 1 ? '' : 's'} within{' '}
+          <div className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+            {mapStops.length} stop{mapStops.length === 1 ? '' : 's'} within{' '}
             {radiusMeters < 1000 ? `${radiusMeters}m` : `${radiusMeters / 1000}km`}
           </div>
 

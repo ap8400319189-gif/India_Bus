@@ -224,7 +224,7 @@ export function BusRoutesPage({
                       {rt.route_long_name}
                     </h3>
                     <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                      {rt.operator} • {tripCount} scheduled trip{tripCount === 1 ? '' : 's'}
+                      {rt.operator}, {tripCount} scheduled trip{tripCount === 1 ? '' : 's'}
                     </p>
                   </div>
                   <Link
@@ -280,9 +280,9 @@ export function BusRoutesPage({
                     </p>
                   )}
                   <p className="text-[11px] font-mono-num mt-1" style={{ color: 'var(--text-secondary)' }}>
-                    {rt.stops_count} stops • {rt.trips_count} trips
-                    {typeof rt.distance_km === 'number' ? ` • ${rt.distance_km.toFixed(1)} km` : ''}
-                    {typeof rt.duration_min === 'number' ? ` • ${rt.duration_min} min` : ''}
+                    {rt.stops_count} stops, {rt.trips_count} trips
+                    {typeof rt.distance_km === 'number' ? `, ${rt.distance_km.toFixed(1)} km` : ''}
+                    {typeof rt.duration_min === 'number' ? `, ${rt.duration_min} min` : ''}
                   </p>
                 </div>
                 <Link

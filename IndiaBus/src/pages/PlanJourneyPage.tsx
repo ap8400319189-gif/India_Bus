@@ -133,8 +133,8 @@ export function PlanJourneyPage({ dataset }: { dataset: GtfsDataset }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-3">
-          <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-            {journeys.length} Valid Itinerary Option{journeys.length === 1 ? '' : 's'} on {travelDate}
+          <div className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+            {journeys.length} itinerary option{journeys.length === 1 ? '' : 's'} on {travelDate}
           </div>
 
           {!fromId || !toId ? (
@@ -218,7 +218,7 @@ export function PlanJourneyPage({ dataset }: { dataset: GtfsDataset }) {
                               Board {leg.route.route_short_name} at {leg.fromStop.stop_name} ({leg.departureTime})
                             </div>
                             <div style={{ color: 'var(--text-secondary)' }}>
-                              Alight at {leg.toStop.stop_name} ({leg.arrivalTime} • {leg.durationMin} min)
+                              Alight at {leg.toStop.stop_name} ({leg.arrivalTime}, {leg.durationMin} min)
                             </div>
                           </div>
                           <Link

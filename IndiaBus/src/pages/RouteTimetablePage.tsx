@@ -199,8 +199,8 @@ export function RouteTimetablePage({
               </h1>
               <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
                 {r.operator}
-                {typeof r.distance_km === 'number' ? ` • ${r.distance_km.toFixed(1)} km` : ''}
-                {typeof r.duration_min === 'number' ? ` • ~${r.duration_min} min` : ''}
+                {typeof r.distance_km === 'number' ? `, ${r.distance_km.toFixed(1)} km` : ''}
+                {typeof r.duration_min === 'number' ? `, ~${r.duration_min} min` : ''}
               </p>
             </div>
           </div>
@@ -212,7 +212,7 @@ export function RouteTimetablePage({
                   className="font-bold flex items-center gap-1.5"
                   style={{ color: hasFreshLive ? 'var(--success)' : 'var(--warning)' }}
                 >
-                  <Radio className={`w-3.5 h-3.5 ${hasFreshLive ? 'animate-pulse' : ''}`} />
+                  <Radio className="w-3.5 h-3.5" />
                   <span>
                     {backendLive.length} {hasFreshLive ? 'Tracked' : 'Delayed'} Vehicle{backendLive.length === 1 ? '' : 's'} on Route
                   </span>
@@ -358,7 +358,7 @@ export function RouteTimetablePage({
           {routeLiveVehicles.length > 0 ? (
             <>
               <div className="font-bold flex items-center gap-1.5" style={{ color: 'var(--success)' }}>
-                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                <Radio className="w-3.5 h-3.5" />
                 <span>{routeLiveVehicles.length} Live Vehicle{routeLiveVehicles.length === 1 ? '' : 's'} Tracked</span>
               </div>
               <div style={{ color: 'var(--text-secondary)' }}>Live GPS observations overlaid on map.</div>

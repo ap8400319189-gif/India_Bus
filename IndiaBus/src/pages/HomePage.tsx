@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeftRight,
-  ChevronRight,
-  MapPin,
-  Navigation,
-  Radio,
-  Search,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { IndiaBusMap } from '../components/IndiaBusMap';
 import { CITY_CENTERS } from '../components/LiveMapPage';
 import { todayInIst } from '../components/BusSearch';
@@ -84,71 +76,52 @@ export function HomePage({
   const firstLocalRouteId = dataset.routes[0]?.route_id || 'demo-k101';
 
   return (
-    <div className="space-y-8">
-      <section className="surface-card p-6 sm:p-10">
-        <div className="max-w-3xl">
-          <div
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold mb-4"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>OPEN INDIAN TRANSIT PLATFORM • GTFS-RT &amp; RAPTOR ROUTING</span>
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1]" style={{ color: 'var(--text-primary)' }}>
-            India&apos;s Public Buses.{' '}
-            <span style={{ color: 'var(--accent)' }}>All on One Map.</span>
+    <div className="space-y-10">
+      <section className="space-y-6">
+        <div className="max-w-3xl space-y-3">
+          <h1 className="text-3xl sm:text-4xl font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+            Track public buses and check timetables across India
           </h1>
-          <p className="text-base sm:text-lg mt-4 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Track verified GTFS-Realtime bus locations across major Indian transit agencies, browse
-            static schedules across 75+ bus networks, and plan multi-transfer trips with zero fake GPS markers.
+          <p className="text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            View live GTFS-Realtime positions where operators publish them, browse schedules across{' '}
+            {stats.supportedCities} bus feeds, and search intercity routes between Indian cities.
           </p>
-          <div className="flex flex-wrap gap-3 mt-6">
-            <Link
-              to="/live-map"
-              className="ui-btn-primary px-5 py-2.5 text-sm inline-flex items-center gap-2 no-underline"
-            >
-              <Radio className="w-4 h-4" />
-              <span>Open Live Bus Map</span>
+          <div className="flex flex-wrap gap-3 pt-1">
+            <Link to="/live-map" className="ui-btn-primary px-4 py-2 text-sm no-underline">
+              Open live map
             </Link>
-            <Link
-              to="/cities"
-              className="ui-btn px-5 py-2.5 text-sm font-semibold inline-flex items-center gap-2 no-underline"
-            >
-              <span>Browse {stats.supportedCities} Feeds</span>
-              <ChevronRight className="w-4 h-4" />
+            <Link to="/cities" className="ui-btn px-4 py-2 text-sm font-medium no-underline">
+              Browse {stats.supportedCities} feeds
             </Link>
           </div>
         </div>
 
-        {/* Hero All India Bus Search */}
-        <form onSubmit={handleSubmit} className="mt-8 surface-muted p-4">
+        {/* All India Bus Search */}
+        <form onSubmit={handleSubmit} className="surface-card p-4 sm:p-5 space-y-3">
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr_auto_auto] gap-3 items-end">
             <div>
               <label
                 htmlFor="hero-from"
-                className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+                className="block text-xs font-medium mb-1"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 From
               </label>
-              <div className="relative">
-                <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--accent)' }} />
-                <input
-                  id="hero-from"
-                  type="text"
-                  value={from}
-                  onChange={(e) => {
-                    setFrom(e.target.value);
-                    setError(null);
-                  }}
-                  placeholder="e.g. Kanpur"
-                  className="ui-input w-full pl-9 pr-3 py-2.5 text-sm font-medium"
-                  required
-                />
-              </div>
+              <input
+                id="hero-from"
+                type="text"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setError(null);
+                }}
+                placeholder="e.g. Kanpur"
+                className="ui-input w-full px-3 py-2 text-sm"
+                required
+              />
             </div>
 
-            <div className="flex justify-center pb-0.5">
+            <div className="flex justify-center">
               <button
                 type="button"
                 aria-label="Swap origin and destination"
@@ -156,7 +129,7 @@ export function HomePage({
                   setFrom(to);
                   setTo(from);
                 }}
-                className="w-10 h-10 ui-btn-icon flex items-center justify-center"
+                className="w-9 h-9 ui-btn-icon flex items-center justify-center"
               >
                 <ArrowLeftRight className="w-4 h-4" />
               </button>
@@ -165,32 +138,29 @@ export function HomePage({
             <div>
               <label
                 htmlFor="hero-to"
-                className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+                className="block text-xs font-medium mb-1"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 To
               </label>
-              <div className="relative">
-                <Navigation className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--success)' }} />
-                <input
-                  id="hero-to"
-                  type="text"
-                  value={to}
-                  onChange={(e) => {
-                    setTo(e.target.value);
-                    setError(null);
-                  }}
-                  placeholder="e.g. Delhi"
-                  className="ui-input w-full pl-9 pr-3 py-2.5 text-sm font-medium"
-                  required
-                />
-              </div>
+              <input
+                id="hero-to"
+                type="text"
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setError(null);
+                }}
+                placeholder="e.g. Delhi"
+                className="ui-input w-full px-3 py-2 text-sm"
+                required
+              />
             </div>
 
             <div>
               <label
                 htmlFor="hero-date"
-                className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1"
+                className="block text-xs font-medium mb-1"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 Date
@@ -201,85 +171,81 @@ export function HomePage({
                 value={date}
                 min={minDate}
                 onChange={(e) => setDate(e.target.value)}
-                className="ui-input w-full px-3 py-2.5 text-sm font-medium"
+                className="ui-input w-full px-3 py-2 text-sm"
                 required
               />
             </div>
 
             <button
               type="submit"
-              className="ui-btn-primary w-full lg:w-auto px-6 py-2.5 text-sm flex items-center justify-center gap-2"
+              className="ui-btn-primary w-full lg:w-auto px-5 py-2 text-sm"
             >
-              <Search className="w-4 h-4" />
-              <span>Search Buses</span>
+              Search buses
             </button>
           </div>
           {error && (
-            <p role="alert" className="text-xs font-semibold mt-2.5 ml-1" style={{ color: 'var(--danger)' }}>
+            <p role="alert" className="text-xs font-medium" style={{ color: 'var(--danger)' }}>
               {error}
             </p>
           )}
-          <p className="text-[11px] mt-2 ml-1" style={{ color: 'var(--text-secondary)' }}>
-            All India intercity search powered by AbhiBus.
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Intercity search data sourced from abhibus.com.
           </p>
         </form>
-      </section>
 
-      {/* Dynamic KPI Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        {[
-          { label: 'Bus Feeds Indexed', value: stats.supportedCities, color: 'var(--accent)', note: 'via India_GTFS' },
-          { label: 'Live GTFS-RT Networks', value: stats.liveFeeds, color: 'var(--success)', note: 'Real protobuf feeds' },
-          { label: 'Transit Agencies', value: stats.operators, color: 'var(--text-primary)' },
-          { label: 'Local Routes Loaded', value: stats.routesCount, color: 'var(--accent)', note: `${stats.stopsCount} stops` },
-          {
-            label: 'Active Live Buses',
-            value: stats.liveVehicles.toLocaleString(),
-            color: stats.liveVehicles > 0 ? 'var(--success)' : 'var(--text-secondary)',
-            note: backendError
-              ? 'Backend offline'
-              : stats.liveVehicles > 0
-              ? stats.delayedVehicles > 0
-                ? `+${stats.delayedVehicles.toLocaleString()} delayed/stale`
-                : 'Fresh LIVE feeds only'
-              : 'Checking feeds…',
-          },
-        ].map((item) => (
-          <div key={item.label} className="surface-card p-5 flex flex-col justify-between">
-            <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{item.label}</span>
-            <div className="font-mono-num text-3xl font-bold mt-2" style={{ color: item.color }}>
-              {item.value}
-            </div>
-            {item.note && (
-              <span className="text-[11px] mt-1 font-medium" style={{ color: 'var(--text-secondary)' }}>
-                {item.note}
-              </span>
-            )}
-          </div>
-        ))}
-      </section>
-
-      {/* Live Map Preview */}
-      <section className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        {/* Compact passenger-useful summary strip */}
+        <div
+          className="flex flex-wrap gap-x-8 gap-y-3 py-4 border-y text-sm"
+          style={{ borderColor: 'var(--border-color)' }}
+        >
           <div>
-            <h2 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            <span className="font-mono-num font-bold text-lg" style={{ color: 'var(--text-primary)' }}>
+              {stats.supportedCities}
+            </span>
+            <span className="ml-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              bus feeds indexed
+            </span>
+          </div>
+          <div>
+            <span className="font-mono-num font-bold text-lg" style={{ color: 'var(--text-primary)' }}>
+              {stats.liveFeeds}
+            </span>
+            <span className="ml-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              networks with live GPS feeds
+            </span>
+          </div>
+          <div>
+            <span className="font-mono-num font-bold text-lg" style={{ color: 'var(--text-primary)' }}>
+              {stats.liveVehicles.toLocaleString()}
+            </span>
+            <span className="ml-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              {backendError
+                ? 'live buses (backend offline)'
+                : stats.delayedVehicles > 0
+                ? `live buses (${stats.delayedVehicles.toLocaleString()} delayed)`
+                : 'live buses reporting now'}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Map preview */}
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
               {liveVehicles.length > 0
-                ? `Live Preview: ${defaultLiveFeed.toUpperCase()} (${liveVehicles.length} Buses)`
-                : 'Interactive Corridor Map Preview'}
+                ? `Map preview: ${defaultLiveFeed.toUpperCase()} (${liveVehicles.length} buses)`
+                : 'Map preview'}
             </h2>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
               {liveVehicles.length > 0
-                ? 'Showing genuine GTFS-Realtime coordinates from the backend. Click Open Live Map for search & route inspection.'
-                : 'Showing loaded Kanpur DEMO corridor. Start the backend server to stream real live bus positions.'}
+                ? 'Live GTFS-Realtime coordinates from the backend.'
+                : 'Showing the built-in Kanpur demo corridor while the live backend is offline.'}
             </p>
           </div>
-          <Link
-            to="/live-map"
-            className="ui-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 self-start sm:self-auto no-underline"
-          >
-            <span>Open Full Live Map</span>
-            <ChevronRight className="w-4 h-4" />
+          <Link to="/live-map" className="text-sm font-semibold underline self-start sm:self-auto" style={{ color: 'var(--accent)' }}>
+            Open full live map
           </Link>
         </div>
 
@@ -295,89 +261,108 @@ export function HomePage({
         />
       </section>
 
-      {/* Featured Live Transit Networks */}
+      {/* Compact table of live / featured networks */}
       <section className="space-y-3">
         <h2 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
-          {featuredLiveFeeds.length > 0 ? 'Live Right Now Across India' : 'Featured Transit Networks'}
+          {featuredLiveFeeds.length > 0 ? 'Networks reporting right now' : 'Available feeds'}
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {featuredLiveFeeds.length > 0
-            ? featuredLiveFeeds.map((feed) => (
-                <div key={feed.id} className="surface-card p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-                          {feed.name}
-                        </h3>
-                        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{feed.state}</p>
-                      </div>
+        <div className="overflow-x-auto border-t" style={{ borderColor: 'var(--border-color)' }}>
+          {featuredLiveFeeds.length > 0 ? (
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+                  <th className="py-2.5 pr-4 font-medium">Network</th>
+                  <th className="py-2.5 pr-4 font-medium">Status</th>
+                  <th className="py-2.5 pr-4 font-medium text-right">Buses</th>
+                  <th className="py-2.5 pr-4 font-medium text-right hidden sm:table-cell">Trip updates</th>
+                  <th className="py-2.5 font-medium text-right">Map</th>
+                </tr>
+              </thead>
+              <tbody>
+                {featuredLiveFeeds.map((feed) => (
+                  <tr key={feed.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-3 pr-4">
+                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{feed.name}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{feed.state}</div>
+                    </td>
+                    <td className="py-3 pr-4">
                       <TrackingStatusPill
                         status={feed.trackingStatus}
                         freshnessSec={feed.newestFixAgeSec ?? undefined}
                       />
-                    </div>
-                    <div className="text-xs font-mono-num" style={{ color: 'var(--text-secondary)' }}>
-                      <strong style={{ color: 'var(--text-primary)' }}>{feed.vehicles?.toLocaleString() ?? 0}</strong>{' '}
-                      tracked vehicles • {feed.tripUpdates?.toLocaleString() ?? 0} trip updates
-                    </div>
-                  </div>
-                  <Link
-                    to={`/live-map?city=${encodeURIComponent(feed.id)}`}
-                    className="ui-btn-primary px-3.5 py-2 text-xs self-end no-underline"
-                  >
-                    Track Live →
-                  </Link>
-                </div>
-              ))
-            : cities.slice(0, 3).map((city) => (
-                <div key={city.id} className="surface-card p-5 flex flex-col justify-between gap-4">
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-                          {city.name}
-                        </h3>
-                        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{city.state}</p>
-                      </div>
+                    </td>
+                    <td className="py-3 pr-4 text-right font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                      {feed.vehicles?.toLocaleString() ?? 0}
+                    </td>
+                    <td className="py-3 pr-4 text-right font-mono-num hidden sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                      {feed.tripUpdates?.toLocaleString() ?? 0}
+                    </td>
+                    <td className="py-3 text-right">
+                      <Link
+                        to={`/live-map?city=${encodeURIComponent(feed.id)}`}
+                        className="text-xs font-semibold underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        Track live
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+                  <th className="py-2.5 pr-4 font-medium">City</th>
+                  <th className="py-2.5 pr-4 font-medium">Status</th>
+                  <th className="py-2.5 pr-4 font-medium hidden sm:table-cell">Operator</th>
+                  <th className="py-2.5 font-medium text-right">Map</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cities.slice(0, 3).map((city) => (
+                  <tr key={city.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-3 pr-4">
+                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{city.name}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{city.state}</div>
+                    </td>
+                    <td className="py-3 pr-4">
                       <StatusBadge status={city.status} verification={city.verificationStatus} />
-                    </div>
-                    <p className="text-xs font-semibold mt-3" style={{ color: 'var(--text-primary)' }}>{city.operator}</p>
-                    <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>{city.dataFreshness}</p>
-                  </div>
-                  <Link
-                    to={`/live-map?city=${encodeURIComponent(city.id)}`}
-                    className="ui-btn px-3.5 py-2 text-xs font-bold self-end no-underline"
-                    style={{ color: 'var(--accent)' }}
-                  >
-                    Open Map
-                  </Link>
-                </div>
-              ))}
+                    </td>
+                    <td className="py-3 pr-4 text-xs hidden sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
+                      {city.operator}
+                    </td>
+                    <td className="py-3 text-right">
+                      <Link
+                        to={`/live-map?city=${encodeURIComponent(city.id)}`}
+                        className="text-xs font-semibold underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        Open map
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
 
-      {/* Data honesty callout */}
-      <section className="surface-card p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <ShieldCheck className="w-6 h-6 shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
-          <div>
-            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-              Data Honesty &amp; Provenance Guarantee
-            </h2>
-            <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              Offline built-in data is explicitly labeled <strong>DEMO</strong>. Live positions are
-              strictly decoded from real GTFS-Realtime feeds with freshness timestamps — scheduled
-              routes are never faked as live GPS.
-            </p>
-          </div>
-        </div>
+      {/* Data note with divider instead of nested card */}
+      <section className="pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
+        <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--text-secondary)' }}>
+          Built-in offline data is labeled <strong style={{ color: 'var(--text-primary)' }}>DEMO</strong>.
+          Live bus markers come strictly from GTFS-Realtime feeds with timestamps, and scheduled routes
+          are never shown as live GPS.
+        </p>
         <Link
           to={`/routes/local/${encodeURIComponent(firstLocalRouteId)}`}
-          className="ui-btn px-4 py-2 text-xs font-bold shrink-0 no-underline"
+          className="text-xs font-semibold underline shrink-0"
           style={{ color: 'var(--accent)' }}
         >
-          Inspect Timetable →
+          View sample timetable
         </Link>
       </section>
     </div>

@@ -706,8 +706,8 @@ export function LiveMapPage({
               ) : (
                 livePayload && livePayload.mode === 'live' && (
                   <span className="text-xs font-mono-num" style={{ color: 'var(--text-secondary)' }}>
-                    {livePayload.liveCount} live • {livePayload.delayedCount} delayed
-                    {livePayload.tripUpdatesCount > 0 && ` • ${livePayload.tripUpdatesCount} trip updates`}
+                    {livePayload.liveCount} live, {livePayload.delayedCount} delayed
+                    {livePayload.tripUpdatesCount > 0 && `, ${livePayload.tripUpdatesCount} trip updates`}
                   </span>
                 )
               )}
@@ -811,12 +811,10 @@ export function LiveMapPage({
                     .filter((f) => f.hasLiveFeed)
                     .map((f) => {
                       const st = statusById.get(f.id)?.trackingStatus;
-                      const prefix =
-                        st === 'LIVE' ? '🟢 ' : st === 'DELAYED' ? '🟡 ' : st === 'UNAVAILABLE' ? '⚪ ' : '';
                       const tag = st ? `[${st}] ` : '';
                       return (
                         <option key={f.id} value={f.id}>
-                          {prefix}{tag}{f.name} — {f.state}
+                          {tag}{f.name} — {f.state}
                         </option>
                       );
                     })}
@@ -1068,7 +1066,7 @@ export function LiveMapPage({
                   <SimBusIcon type="P" size={14} /> Private
                 </span>
                 <span className="uppercase" style={{ color: 'var(--sim)' }}>
-                  SIMULATED • Sample only
+                  SIMULATED, Sample only
                 </span>
               </>
             ) : (

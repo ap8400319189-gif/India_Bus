@@ -177,7 +177,7 @@ export function BusSearch({
       <form onSubmit={handleSubmit} className="surface-card p-4 sm:p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4">
-            <label htmlFor="abhibus-from" className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1" style={{ color: 'var(--text-secondary)' }}>
+            <label htmlFor="abhibus-from" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
               From
             </label>
             <div className="relative">
@@ -207,7 +207,7 @@ export function BusSearch({
           </div>
 
           <div className="md:col-span-4">
-            <label htmlFor="abhibus-to" className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1" style={{ color: 'var(--text-secondary)' }}>
+            <label htmlFor="abhibus-to" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
               To
             </label>
             <div className="relative">
@@ -225,7 +225,7 @@ export function BusSearch({
           </div>
 
           <div className="md:col-span-3">
-            <label htmlFor="abhibus-date" className="block text-[11px] font-bold uppercase tracking-wider mb-1.5 ml-1" style={{ color: 'var(--text-secondary)' }}>
+            <label htmlFor="abhibus-date" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
               Date
             </label>
             <div className="relative">
@@ -294,10 +294,10 @@ export function BusSearch({
               <ArrowRight className="w-4 h-4" style={{ color: 'var(--text-secondary)' }} />
               <span>{result.destination}</span>
               <span className="text-xs font-mono-num font-normal" style={{ color: 'var(--text-secondary)' }}>
-                • {result.date}
-                {result.totalAvailable !== null ? ` • ${result.totalAvailable} buses total` : ''}
-                {result.minFare !== null ? ` • from ₹${result.minFare}` : ''}
-                {result.cached ? ' • cached' : ''}
+                {result.date}
+                {result.totalAvailable !== null ? `, ${result.totalAvailable} buses total` : ''}
+                {result.minFare !== null ? `, from ₹${result.minFare}` : ''}
+                {result.cached ? ', cached' : ''}
               </span>
             </div>
             <a
@@ -392,7 +392,7 @@ export function BusSearch({
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Showing page {result.page} ({result.buses.length} bus{result.buses.length === 1 ? '' : 'es'}) •{' '}
+                  Showing page {result.page} ({result.buses.length} bus{result.buses.length === 1 ? '' : 'es'}),{' '}
                   {result.attribution}.
                 </div>
                 <div className="flex items-center gap-2">
