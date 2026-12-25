@@ -177,13 +177,13 @@ export default function App() {
             className="flex items-center gap-2.5 text-left no-underline shrink-0"
           >
             <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-white"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-white"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              <Bus className="w-4 h-4" />
+              <Bus className="w-5 h-5" />
             </div>
-            <span className="text-lg font-bold leading-none" style={{ color: 'var(--text-primary)' }}>
-              IndiaBus
+            <span className="text-lg font-extrabold leading-none" style={{ color: 'var(--text-primary)' }}>
+              India<span style={{ color: 'var(--accent)' }}>Bus</span>
             </span>
           </Link>
 
@@ -385,7 +385,12 @@ export default function App() {
           style={{ color: 'var(--text-secondary)' }}
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>IndiaBus</span>
+            <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: 'var(--text-primary)' }}>
+              <Bus className="w-4 h-4" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <span>
+                India<span style={{ color: 'var(--accent)' }}>Bus</span>
+              </span>
+            </span>
             <span>Public bus tracking, schedules, and journey planning across India.</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

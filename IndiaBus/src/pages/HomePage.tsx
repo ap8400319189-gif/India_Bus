@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Calendar, MapPin, Radio, Search } from 'lucide-react';
 import { IndiaBusMap } from '../components/IndiaBusMap';
 import { CITY_CENTERS } from '../components/LiveMapPage';
 import { todayInIst } from '../components/BusSearch';
@@ -107,18 +107,21 @@ export function HomePage({
               >
                 From
               </label>
-              <input
-                id="hero-from"
-                type="text"
-                value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value);
-                  setError(null);
-                }}
-                placeholder="e.g. Kanpur"
-                className="ui-input w-full px-3 py-2 text-sm"
-                required
-              />
+              <div className="relative">
+                <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--success)' }} aria-hidden="true" />
+                <input
+                  id="hero-from"
+                  type="text"
+                  value={from}
+                  onChange={(e) => {
+                    setFrom(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="e.g. Kanpur"
+                  className="ui-input w-full pl-9 pr-3 py-2 text-sm"
+                  required
+                />
+              </div>
             </div>
 
             <div className="flex justify-center">
@@ -143,18 +146,21 @@ export function HomePage({
               >
                 To
               </label>
-              <input
-                id="hero-to"
-                type="text"
-                value={to}
-                onChange={(e) => {
-                  setTo(e.target.value);
-                  setError(null);
-                }}
-                placeholder="e.g. Delhi"
-                className="ui-input w-full px-3 py-2 text-sm"
-                required
-              />
+              <div className="relative">
+                <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                <input
+                  id="hero-to"
+                  type="text"
+                  value={to}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="e.g. Delhi"
+                  className="ui-input w-full pl-9 pr-3 py-2 text-sm"
+                  required
+                />
+              </div>
             </div>
 
             <div>
@@ -165,22 +171,26 @@ export function HomePage({
               >
                 Date
               </label>
-              <input
-                id="hero-date"
-                type="date"
-                value={date}
-                min={minDate}
-                onChange={(e) => setDate(e.target.value)}
-                className="ui-input w-full px-3 py-2 text-sm"
-                required
-              />
+              <div className="relative">
+                <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
+                <input
+                  id="hero-date"
+                  type="date"
+                  value={date}
+                  min={minDate}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="ui-input w-full pl-9 pr-3 py-2 text-sm"
+                  required
+                />
+              </div>
             </div>
 
             <button
               type="submit"
-              className="ui-btn-primary w-full lg:w-auto px-5 py-2 text-sm"
+              className="ui-btn-primary w-full lg:w-auto px-5 py-2 text-sm inline-flex items-center justify-center gap-1.5"
             >
-              Search buses
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <span>Search buses</span>
             </button>
           </div>
           {error && (
@@ -261,93 +271,103 @@ export function HomePage({
         />
       </section>
 
-      {/* Compact table of live / featured networks */}
-      <section className="space-y-3">
-        <h2 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
-          {featuredLiveFeeds.length > 0 ? 'Networks reporting right now' : 'Available feeds'}
-        </h2>
-        <div className="overflow-x-auto border-t" style={{ borderColor: 'var(--border-color)' }}>
-          {featuredLiveFeeds.length > 0 ? (
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-                  <th className="py-2.5 pr-4 font-medium">Network</th>
-                  <th className="py-2.5 pr-4 font-medium">Status</th>
-                  <th className="py-2.5 pr-4 font-medium text-right">Buses</th>
-                  <th className="py-2.5 pr-4 font-medium text-right hidden sm:table-cell">Trip updates</th>
-                  <th className="py-2.5 font-medium text-right">Map</th>
-                </tr>
-              </thead>
-              <tbody>
-                {featuredLiveFeeds.map((feed) => (
-                  <tr key={feed.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
-                    <td className="py-3 pr-4">
-                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{feed.name}</div>
-                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{feed.state}</div>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <TrackingStatusPill
-                        status={feed.trackingStatus}
-                        freshnessSec={feed.newestFixAgeSec ?? undefined}
-                      />
-                    </td>
-                    <td className="py-3 pr-4 text-right font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                      {feed.vehicles?.toLocaleString() ?? 0}
-                    </td>
-                    <td className="py-3 pr-4 text-right font-mono-num hidden sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
-                      {feed.tripUpdates?.toLocaleString() ?? 0}
-                    </td>
-                    <td className="py-3 text-right">
-                      <Link
-                        to={`/live-map?city=${encodeURIComponent(feed.id)}`}
-                        className="text-xs font-semibold underline"
-                        style={{ color: 'var(--accent)' }}
-                      >
-                        Track live
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-                  <th className="py-2.5 pr-4 font-medium">City</th>
-                  <th className="py-2.5 pr-4 font-medium">Status</th>
-                  <th className="py-2.5 pr-4 font-medium hidden sm:table-cell">Operator</th>
-                  <th className="py-2.5 font-medium text-right">Map</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cities.slice(0, 3).map((city) => (
-                  <tr key={city.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
-                    <td className="py-3 pr-4">
-                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{city.name}</div>
-                      <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{city.state}</div>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <StatusBadge status={city.status} verification={city.verificationStatus} />
-                    </td>
-                    <td className="py-3 pr-4 text-xs hidden sm:table-cell" style={{ color: 'var(--text-secondary)' }}>
-                      {city.operator}
-                    </td>
-                    <td className="py-3 text-right">
-                      <Link
-                        to={`/live-map?city=${encodeURIComponent(city.id)}`}
-                        className="text-xs font-semibold underline"
-                        style={{ color: 'var(--accent)' }}
-                      >
-                        Open map
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* Live / featured networks card grid (no nested cards) */}
+      <section className="space-y-4">
+        <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+          {featuredLiveFeeds.length > 0 && (
+            <Radio className="w-5 h-5 shrink-0" style={{ color: 'var(--success)' }} aria-hidden="true" />
           )}
-        </div>
+          <span>{featuredLiveFeeds.length > 0 ? 'Networks reporting right now' : 'Available feeds'}</span>
+        </h2>
+
+        {featuredLiveFeeds.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {featuredLiveFeeds.map((feed) => (
+              <article
+                key={feed.id}
+                className="surface-card surface-card-hover p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                        {feed.name}
+                      </h3>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        {feed.state}
+                      </p>
+                    </div>
+                    <TrackingStatusPill
+                      status={feed.trackingStatus}
+                      freshnessSec={feed.newestFixAgeSec ?? undefined}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  className="flex items-center justify-between gap-3 pt-3 border-t text-xs"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <div className="font-mono-num flex flex-wrap gap-x-3 gap-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    <span>
+                      <strong style={{ color: 'var(--text-primary)' }}>
+                        {feed.vehicles?.toLocaleString() ?? 0}
+                      </strong>{' '}
+                      buses
+                    </span>
+                    <span>{feed.tripUpdates?.toLocaleString() ?? 0} trip updates</span>
+                  </div>
+                  <Link
+                    to={`/live-map?city=${encodeURIComponent(feed.id)}`}
+                    className="font-semibold underline whitespace-nowrap shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Track live
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {cities.slice(0, 3).map((city) => (
+              <article
+                key={city.id}
+                className="surface-card surface-card-hover p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                        {city.name}
+                      </h3>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        {city.state}
+                      </p>
+                    </div>
+                    <StatusBadge status={city.status} verification={city.verificationStatus} />
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {city.operator}
+                  </p>
+                </div>
+
+                <div
+                  className="flex items-center justify-end pt-3 border-t text-xs"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <Link
+                    to={`/live-map?city=${encodeURIComponent(city.id)}`}
+                    className="font-semibold underline whitespace-nowrap shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Open map
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Data note with divider instead of nested card */}

@@ -44,7 +44,7 @@ export function TrackingStatusPill({
   const s = styles[status];
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase font-mono-num"
+      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase font-mono-num whitespace-nowrap shrink-0"
       style={{ backgroundColor: s.bg, color: s.color }}
     >
       {status === 'SIMULATED' ? (
@@ -98,7 +98,7 @@ export function StatusBadge({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <span
-        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase"
+        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase whitespace-nowrap shrink-0"
         style={{ color, backgroundColor: bg }}
       >
         <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />

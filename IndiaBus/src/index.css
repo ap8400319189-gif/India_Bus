@@ -26,8 +26,8 @@
   --danger-soft: rgba(220, 38, 38, 0.12);
   --sim: #6D28D9;
   --sim-soft: rgba(109, 40, 217, 0.12);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-elevated: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-elevated: 0 6px 16px rgba(15, 23, 42, 0.09);
   --map-bg: #E2E8F0;
 }
 
@@ -52,8 +52,8 @@
   --danger-soft: rgba(239, 68, 68, 0.16);
   --sim: #A78BFA;
   --sim-soft: rgba(167, 139, 250, 0.18);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.42);
   --map-bg: #0F172A;
 }
 
@@ -90,30 +90,44 @@ textarea:focus-visible,
 .surface-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.surface-card-hover:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-elevated);
 }
 
 .surface-panel {
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
 }
 
 .surface-muted {
   background-color: var(--bg-muted);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .ui-input {
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: 10px;
   color: var(--text-primary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.ui-input:focus {
+.ui-input:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.ui-input:focus,
+.ui-input:focus-visible {
   border-color: var(--accent);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .ui-input::placeholder {
   color: var(--text-secondary);
@@ -122,9 +136,10 @@ textarea:focus-visible,
 .ui-btn {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: 10px;
   color: var(--text-primary);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .ui-btn:hover:not(:disabled) {
   border-color: var(--border-strong);
@@ -138,10 +153,11 @@ textarea:focus-visible,
 .ui-btn-primary {
   background-color: var(--accent);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 10px;
   color: #FFFFFF;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .ui-btn-primary:hover:not(:disabled) {
   background-color: var(--accent-hover);
@@ -157,6 +173,7 @@ textarea:focus-visible,
   border-radius: 9999px;
   color: var(--text-primary);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .ui-btn-icon:hover:not(:disabled) {
   background-color: var(--bg-muted);
